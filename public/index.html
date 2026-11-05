@@ -1,0 +1,1712 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#101827">
+    <title>Bizz Finder | پنل مدیریت کسب‌وکارها</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@300;400;500;600;700;800&display=swap"
+        rel="stylesheet">
+    <style>
+        :root {
+            --bg: #f4f7fb;
+            --surface: #fff;
+            --ink: #172033;
+            --muted: #7c879a;
+            --line: #e7ecf3;
+            --nav: #111a2b;
+            --nav-muted: #a5b0c3;
+            --primary: #5b6df8;
+            --primary-dark: #4657df;
+            --mint: #13b88a;
+            --orange: #f59e0b;
+            --red: #ef5363;
+            --blue-soft: #edf0ff;
+            --shadow: 0 8px 28px rgba(26, 39, 67, .055);
+            --radius: 18px;
+        }
+
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            background: var(--bg);
+            color: var(--ink);
+            font-family: "Vazirmatn", Tahoma, sans-serif;
+            font-size: 14px;
+        }
+
+        button,
+        input,
+        select {
+            font: inherit;
+        }
+
+        button {
+            cursor: pointer;
+        }
+
+        .app {
+            min-height: 100vh;
+            display: grid;
+            grid-template-columns: 250px minmax(0, 1fr);
+        }
+
+        .sidebar {
+            background: var(--nav);
+            color: white;
+            padding: 26px 16px;
+            display: flex;
+            flex-direction: column;
+            gap: 28px;
+        }
+
+        .brand {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding: 0 9px;
+        }
+
+        .brand-mark {
+            width: 43px;
+            height: 43px;
+            border-radius: 14px;
+            display: grid;
+            place-items: center;
+            background: linear-gradient(135deg, #7d8bff, #4c5cf0);
+            box-shadow: 0 7px 20px #5262ef55;
+            font-size: 23px;
+        }
+
+        .brand-name {
+            font-size: 15px;
+            font-weight: 800;
+            letter-spacing: -.3px;
+        }
+
+        .brand-sub {
+            font-size: 11px;
+            color: #a9b5ca;
+            margin-top: 2px;
+        }
+
+        .nav-label {
+            color: #74829b;
+            font-size: 10px;
+            padding: 0 12px;
+            margin-bottom: 8px;
+            letter-spacing: .4px;
+        }
+
+        .nav-list {
+            display: grid;
+            gap: 6px;
+        }
+
+        .nav-item {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            color: var(--nav-muted);
+            text-decoration: none;
+            padding: 12px 13px;
+            border-radius: 12px;
+            transition: .2s;
+            border: 1px solid transparent;
+        }
+
+        .nav-item .nav-icon {
+            width: 23px;
+            text-align: center;
+            font-size: 17px;
+        }
+
+        .nav-item:hover,
+        .nav-item.active {
+            color: #fff;
+            background: #ffffff12;
+        }
+
+        .nav-item.active {
+            border-color: #ffffff10;
+            box-shadow: inset -3px 0 #7c89ff;
+        }
+
+        .side-bottom {
+            margin-top: auto;
+            background: #ffffff0b;
+            border: 1px solid #ffffff12;
+            padding: 14px;
+            border-radius: 15px;
+        }
+
+        .live-dot {
+            display: inline-block;
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: #21d4a1;
+            margin-left: 7px;
+            box-shadow: 0 0 0 4px #21d4a11b;
+        }
+
+        .side-bottom strong {
+            font-size: 12px;
+        }
+
+        .side-bottom p {
+            color: #9eabc0;
+            font-size: 11px;
+            margin: 7px 0 0;
+            line-height: 1.9;
+        }
+
+        .main {
+            min-width: 0;
+            padding: 27px clamp(16px, 3vw, 38px) 35px;
+        }
+
+        .topbar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 16px;
+            margin-bottom: 28px;
+        }
+
+        .eyebrow {
+            color: var(--primary);
+            font-weight: 700;
+            font-size: 11px;
+            margin-bottom: 5px;
+        }
+
+        h1 {
+            font-size: clamp(21px, 2vw, 28px);
+            margin: 0;
+            letter-spacing: -.6px;
+        }
+
+        .subtitle {
+            color: var(--muted);
+            margin: 7px 0 0;
+            font-size: 12px;
+        }
+
+        .top-actions {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .status-pill {
+            border: 1px solid #dcefe9;
+            color: #14876a;
+            background: #f0fbf7;
+            border-radius: 999px;
+            padding: 9px 12px;
+            font-size: 11px;
+            white-space: nowrap;
+        }
+
+        .avatar {
+            width: 41px;
+            height: 41px;
+            display: grid;
+            place-items: center;
+            border-radius: 13px;
+            background: #e6eaff;
+            color: var(--primary-dark);
+            font-weight: 800;
+        }
+
+        .btn {
+            border: 0;
+            border-radius: 11px;
+            padding: 10px 15px;
+            font-weight: 700;
+            display: inline-flex;
+            justify-content: center;
+            align-items: center;
+            gap: 8px;
+            transition: .18s;
+            white-space: nowrap;
+        }
+
+        .btn-primary {
+            color: #fff;
+            background: var(--primary);
+            box-shadow: 0 6px 16px #5b6df82b;
+        }
+
+        .btn-primary:hover {
+            background: var(--primary-dark);
+            transform: translateY(-1px);
+        }
+
+        .btn-light {
+            color: #4c5870;
+            background: #f4f6fa;
+            border: 1px solid var(--line);
+        }
+
+        .btn-light:hover {
+            background: #eaf0f9;
+        }
+
+        .btn:disabled {
+            opacity: .55;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        .metrics {
+            display: grid;
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            gap: 15px;
+            margin-bottom: 20px;
+        }
+
+        .metric {
+            background: var(--surface);
+            border: 1px solid #edf0f6;
+            box-shadow: var(--shadow);
+            border-radius: var(--radius);
+            padding: 19px;
+            min-width: 0;
+        }
+
+        .metric-head {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .metric-label {
+            color: var(--muted);
+            font-size: 12px;
+            font-weight: 500;
+        }
+
+        .metric-icon {
+            width: 38px;
+            height: 38px;
+            display: grid;
+            place-items: center;
+            border-radius: 12px;
+            font-size: 18px;
+        }
+
+        .i-purple {
+            background: #efefff;
+        }
+
+        .i-green {
+            background: #e7fbf4;
+        }
+
+        .i-orange {
+            background: #fff5df;
+        }
+
+        .i-blue {
+            background: #e8f5ff;
+        }
+
+        .metric-value {
+            font-size: 29px;
+            font-weight: 800;
+            margin-top: 13px;
+            letter-spacing: -.8px;
+            line-height: 1.3;
+        }
+
+        .metric-foot {
+            font-size: 11px;
+            color: var(--muted);
+            margin-top: 7px;
+            display: flex;
+            align-items: center;
+            gap: 5px;
+        }
+
+        .metric-foot .good {
+            color: var(--mint);
+            font-weight: 700;
+        }
+
+        .layout-grid {
+            display: grid;
+            grid-template-columns: minmax(0, 1.55fr) minmax(290px, .85fr);
+            gap: 18px;
+            margin-bottom: 20px;
+        }
+
+        .panel {
+            background: var(--surface);
+            border: 1px solid #edf0f6;
+            border-radius: var(--radius);
+            box-shadow: var(--shadow);
+            min-width: 0;
+        }
+
+        .panel-head {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 12px;
+            padding: 20px 22px 16px;
+            border-bottom: 1px solid #f0f2f7;
+        }
+
+        .panel-title {
+            margin: 0;
+            font-size: 15px;
+            font-weight: 800;
+        }
+
+        .panel-desc {
+            margin: 5px 0 0;
+            color: var(--muted);
+            font-size: 11px;
+        }
+
+        .panel-body {
+            padding: 20px 22px;
+        }
+
+        .form-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 14px;
+        }
+
+        .field {
+            display: grid;
+            gap: 7px;
+        }
+
+        .field label {
+            color: #59657b;
+            font-size: 12px;
+            font-weight: 600;
+        }
+
+        .control {
+            min-width: 0;
+            width: 100%;
+            border: 1px solid #e1e7f0;
+            border-radius: 11px;
+            padding: 11px 12px;
+            background: #fbfcfe;
+            color: var(--ink);
+            outline: none;
+            transition: .2s;
+        }
+
+        .control:focus {
+            border-color: #929cff;
+            box-shadow: 0 0 0 3px #5b6df815;
+            background: #fff;
+        }
+
+        .form-actions {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 10px;
+            margin-top: 17px;
+        }
+
+        .hint {
+            color: var(--muted);
+            font-size: 10px;
+            line-height: 1.8;
+        }
+
+        .progress-list {
+            display: grid;
+            gap: 19px;
+        }
+
+        .progress-top {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 8px;
+            font-size: 12px;
+            margin-bottom: 9px;
+        }
+
+        .progress-top span:last-child {
+            color: var(--muted);
+            font-size: 11px;
+        }
+
+        .track {
+            height: 7px;
+            border-radius: 99px;
+            background: #edf0f6;
+            overflow: hidden;
+        }
+
+        .bar {
+            height: 100%;
+            border-radius: inherit;
+            background: var(--primary);
+            transition: width .4s ease;
+        }
+
+        .bar.green {
+            background: var(--mint);
+        }
+
+        .bar.orange {
+            background: var(--orange);
+        }
+
+        .activity {
+            display: grid;
+            gap: 0;
+        }
+
+        .activity-item {
+            display: grid;
+            grid-template-columns: 34px minmax(0, 1fr) auto;
+            align-items: start;
+            gap: 11px;
+            padding: 13px 0;
+            border-bottom: 1px solid #f0f2f7;
+        }
+
+        .activity-item:last-child {
+            border-bottom: 0;
+            padding-bottom: 0;
+        }
+
+        .activity-icon {
+            width: 32px;
+            height: 32px;
+            border-radius: 10px;
+            display: grid;
+            place-items: center;
+            background: #f0f2ff;
+        }
+
+        .activity-name {
+            font-weight: 700;
+            font-size: 12px;
+            overflow-wrap: anywhere;
+        }
+
+        .activity-meta {
+            color: var(--muted);
+            font-size: 10px;
+            margin-top: 4px;
+        }
+
+        .tag {
+            font-size: 10px;
+            padding: 5px 8px;
+            border-radius: 7px;
+            white-space: nowrap;
+            font-weight: 700;
+        }
+
+        .tag-ok {
+            color: #12866b;
+            background: #e8faf4;
+        }
+
+        .tag-run {
+            color: #5866e9;
+            background: #eef0ff;
+        }
+
+        .tag-warn {
+            color: #b97907;
+            background: #fff5df;
+        }
+
+        .tag-error {
+            color: #d83d51;
+            background: #fff0f2;
+        }
+
+        button.tag {
+            border: 0;
+            font-family: inherit;
+            cursor: pointer;
+        }
+
+        button.tag:hover {
+            filter: brightness(.97);
+        }
+
+        .table-panel {
+            overflow: hidden;
+        }
+
+        .table-tools {
+            display: flex;
+            align-items: center;
+            gap: 9px;
+            flex-wrap: wrap;
+        }
+
+        .search-wrap {
+            position: relative;
+        }
+
+        .search-wrap input {
+            width: 220px;
+            max-width: 100%;
+            padding-right: 35px;
+        }
+
+        .search-wrap span {
+            position: absolute;
+            right: 12px;
+            top: 9px;
+            color: #99a3b5;
+        }
+
+        .table-wrap {
+            width: 100%;
+            overflow-x: auto;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            text-align: right;
+            min-width: 850px;
+        }
+
+        th {
+            color: #7b879b;
+            font-size: 11px;
+            font-weight: 700;
+            background: #fbfcfe;
+            padding: 13px 18px;
+            border-bottom: 1px solid var(--line);
+            white-space: nowrap;
+        }
+
+        td {
+            padding: 14px 18px;
+            border-bottom: 1px solid #f0f2f7;
+            font-size: 12px;
+            vertical-align: middle;
+        }
+
+        tbody tr:hover {
+            background: #fbfcff;
+        }
+
+        tbody tr:last-child td {
+            border-bottom: 0;
+        }
+
+        .business-name {
+            font-weight: 700;
+            max-width: 240px;
+        }
+
+        .subtext {
+            display: block;
+            color: var(--muted);
+            font-size: 10px;
+            margin-top: 4px;
+            max-width: 240px;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        .contact-cell {
+            direction: ltr;
+            text-align: right;
+            color: #48566d;
+            white-space: nowrap;
+        }
+
+        .empty {
+            text-align: center;
+            padding: 36px 12px;
+            color: var(--muted);
+        }
+
+        .table-footer {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 12px;
+            padding: 15px 20px;
+            border-top: 1px solid #f0f2f7;
+            color: var(--muted);
+            font-size: 11px;
+        }
+
+        .pagination {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .page-btn {
+            border: 1px solid var(--line);
+            background: #fff;
+            border-radius: 8px;
+            min-width: 31px;
+            height: 31px;
+            color: #59657b;
+        }
+
+        .page-btn.active {
+            background: var(--blue-soft);
+            color: var(--primary-dark);
+            border-color: #dce0ff;
+            font-weight: 800;
+        }
+
+        .toast {
+            position: fixed;
+            bottom: 24px;
+            left: 24px;
+            max-width: min(420px, calc(100vw - 32px));
+            background: #182238;
+            color: #fff;
+            border-radius: 13px;
+            padding: 14px 18px;
+            box-shadow: 0 14px 36px #0b142b30;
+            z-index: 20;
+            opacity: 0;
+            transform: translateY(12px);
+            pointer-events: none;
+            transition: .25s;
+            font-size: 12px;
+            line-height: 1.8;
+        }
+
+        .toast.show {
+            opacity: 1;
+            transform: translateY(0);
+        }
+
+        .toast.error {
+            background: #8e2638;
+        }
+
+        .log-toolbar {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+
+        .log-status {
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+            color: var(--muted);
+            font-size: 11px;
+        }
+
+        .log-console {
+            background: #101827;
+            color: #dce5f5;
+            border-radius: 13px;
+            padding: 14px;
+            height: 290px;
+            overflow: auto;
+            font-family: Consolas, "Cascadia Code", monospace;
+            direction: ltr;
+            text-align: left;
+        }
+
+        .log-line {
+            display: grid;
+            grid-template-columns: 78px 60px minmax(0, 1fr);
+            gap: 10px;
+            padding: 5px 0;
+            border-bottom: 1px solid #ffffff0d;
+            font-size: 11px;
+            line-height: 1.7;
+            white-space: pre-wrap;
+            overflow-wrap: anywhere;
+        }
+
+        .log-time {
+            color: #91a4c4;
+        }
+
+        .log-level {
+            font-weight: 800;
+            color: #83b8ff;
+        }
+
+        .log-level.error {
+            color: #ff8290;
+        }
+
+        .log-level.warn {
+            color: #ffd27a;
+        }
+
+        .log-level.success {
+            color: #64e6b4;
+        }
+
+        .log-empty {
+            color: #91a4c4;
+            padding: 15px 0;
+            font: 12px "Vazirmatn", sans-serif;
+            direction: rtl;
+            text-align: right;
+        }
+
+        .footer-note {
+            text-align: center;
+            color: #98a2b3;
+            font-size: 10px;
+            margin-top: 22px;
+        }
+
+        .mobile-menu {
+            display: none;
+        }
+
+        @media (max-width: 1150px) {
+            .metrics {
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+            }
+
+            .layout-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        @media (max-width: 800px) {
+            .app {
+                grid-template-columns: 1fr;
+            }
+
+            .sidebar {
+                display: none;
+            }
+
+            .main {
+                padding: 20px 14px 28px;
+            }
+
+            .topbar {
+                align-items: flex-start;
+            }
+
+            .top-actions {
+                gap: 7px;
+            }
+
+            .status-pill {
+                display: none;
+            }
+
+            .panel-head {
+                padding: 17px;
+                align-items: flex-start;
+                flex-direction: column;
+            }
+
+            .panel-body {
+                padding: 17px;
+            }
+
+            .table-tools {
+                width: 100%;
+            }
+
+            .search-wrap {
+                flex: 1;
+            }
+
+            .search-wrap input {
+                width: 100%;
+            }
+        }
+
+        @media (max-width: 520px) {
+            .metrics {
+                gap: 10px;
+            }
+
+            .metric {
+                padding: 14px;
+            }
+
+            .metric-value {
+                font-size: 24px;
+            }
+
+            .metric-icon {
+                width: 32px;
+                height: 32px;
+            }
+
+            .form-grid {
+                grid-template-columns: 1fr;
+            }
+
+            .form-actions {
+                align-items: stretch;
+                flex-direction: column;
+            }
+
+            .form-actions .btn {
+                width: 100%;
+            }
+
+            h1 {
+                font-size: 21px;
+            }
+
+            .topbar {
+                gap: 8px;
+            }
+
+            .avatar {
+                display: none;
+            }
+
+            .table-footer {
+                align-items: flex-start;
+                flex-direction: column;
+            }
+        }
+
+        .batch-grid {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) minmax(280px, .8fr);
+            gap: 16px
+        }
+
+        .batch-box {
+            border: 1px solid var(--line);
+            border-radius: 14px;
+            padding: 16px;
+            background: #fff
+        }
+
+        .batch-actions {
+            display: flex;
+            gap: 8px;
+            align-items: center;
+            flex-wrap: wrap;
+            margin-top: 12px
+        }
+
+        .batch-progress {
+            height: 9px;
+            background: #edf0f5;
+            border-radius: 99px;
+            overflow: hidden;
+            margin: 10px 0
+        }
+
+        .batch-progress>span {
+            display: block;
+            height: 100%;
+            background: var(--primary);
+            width: 0%;
+            transition: width .2s
+        }
+
+        .batch-meta {
+            color: var(--muted);
+            font-size: 12px;
+            line-height: 1.9
+        }
+
+        .batch-history-item {
+            padding: 12px 0;
+            border-bottom: 1px solid var(--line)
+        }
+
+        .batch-history-item:last-child {
+            border-bottom: 0
+        }
+
+        .jobs-pager {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 8px;
+            margin-top: 12px;
+            flex-wrap: wrap
+        }
+
+        @media(max-width:900px) {
+            .batch-grid {
+                grid-template-columns: 1fr
+            }
+        }
+    </style>
+</head>
+
+<body>
+    <div class="app">
+        <aside class="sidebar">
+            <div class="brand">
+                <div class="brand-mark">⌖</div>
+                <div>
+                    <div class="brand-name">Dana Finder</div>
+                    <div class="brand-sub">Business Iran Finder</div>
+                </div>
+            </div>
+            <div>
+                <div class="nav-label">منوی اصلی</div>
+                <nav class="nav-list">
+                    <a class="nav-item active" href="#overview"><span class="nav-icon">▦</span>نمای کلی</a>
+
+                </nav>
+            </div>
+
+            <div class="side-bottom">
+                <div><span class="live-dot"></span><strong>اتصال زنده</strong></div>
+                <p>پنل هر ۵ ثانیه داده‌های سرور را بررسی می‌کند. آخرین بروزرسانی: <span id="sideUpdated">در
+                        انتظار...</span></p>
+            </div>
+        </aside>
+
+        <main class="main" id="overview">
+            <header class="topbar">
+                <div>
+                    <div class="eyebrow">داشبورد مدیریتی / نسخه محلی</div>
+                    <h1>مرکز مدیریت کسب‌وکارها</h1>
+                    <p class="subtitle">نمای زنده اطلاعات جمع‌آوری‌شده و وضعیت عملیات جست‌وجو</p>
+                </div>
+                <div class="top-actions">
+                    <span class="status-pill" id="connectionStatus"><span class="live-dot"></span>در حال اتصال به
+                        سرور</span>
+                    <button class="btn btn-light" id="refreshBtn" title="بروزرسانی داده‌ها">↻ بروزرسانی</button>
+                    <div class="avatar">SF</div>
+                </div>
+            </header>
+
+            <section class="metrics" aria-label="آمار کلی">
+                <article class="metric">
+                    <div class="metric-head"><span class="metric-label">کل کسب‌وکارها</span><span
+                            class="metric-icon i-purple">▦</span></div>
+                    <div class="metric-value" id="totalBusinesses">—</div>
+                    <div class="metric-foot"><span class="good">●</span> ثبت‌شده در پایگاه داده</div>
+                </article>
+                <article class="metric">
+                    <div class="metric-head"><span class="metric-label">دارای شماره تماس</span><span
+                            class="metric-icon i-green">☎</span></div>
+                    <div class="metric-value" id="withPhone">—</div>
+                    <div class="metric-foot" id="phoneRate">در حال محاسبه...</div>
+                </article>
+                <article class="metric">
+                    <div class="metric-head"><span class="metric-label">دارای وب‌سایت</span><span
+                            class="metric-icon i-orange">↗</span></div>
+                    <div class="metric-value" id="withWebsite">—</div>
+                    <div class="metric-foot" id="websiteRate">در حال محاسبه...</div>
+                </article>
+                <article class="metric">
+                    <div class="metric-head"><span class="metric-label">عملیات جست‌وجو</span><span
+                            class="metric-icon i-blue">◷</span></div>
+                    <div class="metric-value" id="totalJobs">—</div>
+                    <div class="metric-foot" id="jobFoot">مجموع عملیات ثبت‌شده</div>
+                </article>
+            </section>
+
+            <section class="layout-grid">
+                <article class="panel" id="search">
+                    <div class="panel-head">
+                        <div>
+                            <h2 class="panel-title">شروع جست‌وجوی جدید</h2>
+                            <p class="panel-desc">شهر و حوزه موردنظر را وارد کن تا عملیات در سرور اجرا شود.</p>
+                        </div><span class="tag tag-run">Google Maps</span>
+                    </div>
+                    <div class="panel-body">
+                        <form id="searchForm">
+                            <div class="form-grid">
+                                <div class="field"><label for="city">شهر یا محدوده</label><input class="control"
+                                        id="city" name="city" value="شیراز" required maxlength="100"
+                                        placeholder="مثلاً شیراز"></div>
+                                <div class="field"><label for="category">دسته‌بندی کسب‌وکار</label><input
+                                        class="control" id="category" name="category" required maxlength="150"
+                                        placeholder="مثلاً مشاور املاک"></div>
+                                <div class="field"><label for="maxResults">حداکثر نتایج درخواستی</label><select
+                                        class="control" id="maxResults" name="maxResults">
+                                        <option value="20">۲۰ کسب‌وکار</option>
+                                        <option value="50" selected>۵۰ کسب‌وکار</option>
+                                        <option value="100">۱۰۰ کسب‌وکار</option>
+                                        <option value="200">۲۰۰ کسب‌وکار</option>
+                                        <option value="300">۳۰۰ کسب‌وکار</option>
+                                    </select></div>
+                                <div class="field"><label for="saveMode">نحوه ثبت اطلاعات</label><select class="control"
+                                        id="saveMode">
+                                        <option value="upsert">ثبت جدید و بروزرسانی قبلی‌ها</option>
+                                        <option value="new">جست‌وجوی معمولی</option>
+                                    </select></div>
+                            </div>
+                            <div class="form-actions"><span class="hint">توجه: زمان تکمیل به تعداد نتایج و پاسخ‌گویی
+                                    Google Maps بستگی دارد.</span><button class="btn btn-primary" type="submit"
+                                    id="startSearchBtn">▶ شروع جست‌وجو</button></div>
+                        </form>
+                    </div>
+                </article>
+
+                <article class="panel">
+                    <div class="panel-head">
+                        <div>
+                            <h2 class="panel-title">کیفیت اطلاعات</h2>
+                            <p class="panel-desc">نسبت تکمیل فیلدها در رکوردهای ذخیره‌شده</p>
+                        </div>
+                    </div>
+                    <div class="panel-body">
+                        <div class="progress-list">
+                            <div>
+                                <div class="progress-top"><span>شماره تماس</span><span id="phoneProgressLabel">—</span>
+                                </div>
+                                <div class="track">
+                                    <div class="bar green" id="phoneProgress" style="width:0%"></div>
+                                </div>
+                            </div>
+                            <div>
+                                <div class="progress-top"><span>وب‌سایت</span><span id="websiteProgressLabel">—</span>
+                                </div>
+                                <div class="track">
+                                    <div class="bar" id="websiteProgress" style="width:0%"></div>
+                                </div>
+                            </div>
+                            <div>
+                                <div class="progress-top"><span>آدرس</span><span id="addressProgressLabel">—</span>
+                                </div>
+                                <div class="track">
+                                    <div class="bar orange" id="addressProgress" style="width:0%"></div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </article>
+            </section>
+
+
+            <section class="panel" id="automatic-search" style="margin:20px 0">
+                <div class="panel-head">
+                    <div>
+                        <h2 class="panel-title">جست‌وجوی خودکار از فایل اکسل</h2>
+                        <p class="panel-desc">فایل فقط به صف انتظار اضافه می‌شود و خودکار اجرا نمی‌شود؛ پس از بررسی
+                            آمار، با دکمه «شروع صف» عملیات را دستی آغاز کن.</p>
+                    </div><span class="tag tag-run">ضرب ماتریسی</span>
+                </div>
+                <div class="panel-body">
+                    <div class="batch-grid">
+                        <div class="batch-box">
+                            <form id="batchUploadForm">
+                                <div class="field">
+                                    <label for="batchExcelFile">فایل Excel با فرمت XLSX</label>
+                                    <input class="control" id="batchExcelFile" name="file" type="file"
+                                        accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                                        required>
+                                </div>
+                                <div class="batch-meta" style="margin-top:8px">نمونه: ستون اول «دسته‌بندی» و ستون دوم
+                                    «منطقه». اگر عنوان ستون‌ها وجود داشته باشد، ردیف عنوان به‌صورت خودکار تشخیص داده
+                                    می‌شود.</div>
+                                <div class="batch-actions">
+                                    <button class="btn btn-primary" type="submit" id="batchUploadBtn">آپلود و ساخت صف
+                                        (بدون شروع خودکار)</button>
+                                    <span class="batch-meta" id="batchUploadHint">حداکثر حجم فایل: ۸ مگابایت</span>
+                                </div>
+                            </form>
+                        </div>
+                        <div class="batch-box">
+                            <div class="activity-name">وضعیت آخرین صف جست‌وجو</div>
+                            <div class="batch-meta" id="activeBatchSummary">هنوز فایل اکسل بارگذاری نشده است.</div>
+                            <div class="batch-progress"><span id="activeBatchProgress"></span></div>
+                            <div class="batch-actions">
+                                <button class="btn btn-light" type="button" id="pauseBatchBtn" disabled>توقف فوری</button>
+                                <button class="btn btn-light" type="button" id="discardBatchBtn" disabled>کنار گذاشتن صف</button>
+                                <button class="btn btn-light" type="button" id="resumeBatchBtn" disabled>ادامه
+                                    صف</button>
+                                <button class="btn btn-light" type="button" id="refreshBatchBtn">بروزرسانی
+                                    وضعیت</button>
+                            </div>
+                        </div>
+                    </div>
+                    <div style="margin-top:18px">
+                        <div class="progress-top"><strong>تاریخچه فایل‌های ورودی و صف‌ها</strong><span
+                                class="batch-meta" id="batchHistorySummary"></span></div>
+                        <div id="batchHistory" class="batch-meta">در حال دریافت...</div>
+                    </div>
+                </div>
+            </section>
+
+            <section class="layout-grid" id="jobs">
+                <article class="panel">
+                    <div class="panel-head">
+                        <div>
+                            <h2 class="panel-title">آخرین عملیات جست‌وجو</h2>
+                            <p class="panel-desc">وضعیت جاب‌ها از API سرور خوانده می‌شود.</p>
+                        </div><button class="btn btn-light" id="jobsRefresh">↻ بروزرسانی</button>
+                    </div>
+                    <div class="panel-body">
+                        <div class="activity" id="jobsList">
+                            <div class="empty">در حال دریافت عملیات...</div>
+                        </div>
+                        <div class="jobs-pager"><span class="batch-meta" id="jobsSummary">—</span>
+                            <div class="batch-actions" style="margin:0"><button class="page-btn" id="jobsPrevBtn"
+                                    type="button" disabled>قبلی</button><button class="page-btn" id="jobsNextBtn"
+                                    type="button" disabled>بعدی</button></div>
+                        </div>
+                    </div>
+                </article>
+                <article class="panel">
+                    <div class="panel-head">
+                        <div>
+                            <h2 class="panel-title">وضعیت سرویس</h2>
+                            <p class="panel-desc">اتصال پنل به API و پایگاه داده</p>
+                        </div><span class="tag tag-ok" id="apiBadge">در حال بررسی</span>
+                    </div>
+                    <div class="panel-body">
+                        <div class="activity">
+                            <div class="activity-item">
+                                <div class="activity-icon">⌘</div>
+                                <div>
+                                    <div class="activity-name">Backend API</div>
+                                    <div class="activity-meta" id="apiDetail">در حال بررسی اتصال...</div>
+                                </div><span class="tag tag-warn" id="apiState">بررسی</span>
+                            </div>
+                            <div class="activity-item">
+                                <div class="activity-icon">▤</div>
+                                <div>
+                                    <div class="activity-name">پایگاه داده MongoDB</div>
+                                    <div class="activity-meta">وضعیت از پاسخ سلامت سرور، در صورت ارائه</div>
+                                </div><span class="tag tag-warn" id="dbState">نامشخص</span>
+                            </div>
+                            <div class="activity-item">
+                                <div class="activity-icon">◷</div>
+                                <div>
+                                    <div class="activity-name">بروزرسانی خودکار</div>
+                                    <div class="activity-meta">هر ۵ ثانیه</div>
+                                </div><span class="tag tag-ok">فعال</span>
+                            </div>
+                        </div>
+                    </div>
+                </article>
+            </section>
+
+            <section class="panel" id="live-logs" style="margin-bottom:20px">
+                <div class="panel-head">
+                    <div>
+                        <h2 class="panel-title">لاگ زنده سرور</h2>
+                        <p class="panel-desc">پیام‌های جست‌وجو، ذخیره‌سازی، هشدارها و خطاها از طریق اتصال SSE دریافت
+                            می‌شوند.</p>
+                    </div>
+                    <div class="log-toolbar"><span class="log-status" id="logConnection"><span
+                                class="live-dot"></span>در حال اتصال...</span><button class="btn btn-light"
+                            id="clearLogsBtn" type="button">پاک کردن نمایش</button><button class="btn btn-light"
+                            id="pauseLogsBtn" type="button">توقف نمایش</button></div>
+                </div>
+                <div class="panel-body">
+                    <div class="log-console" id="logConsole" aria-live="polite">
+                        <div class="log-empty">در انتظار لاگ سرور…</div>
+                    </div>
+                </div>
+            </section>
+
+            <section class="panel table-panel" id="businesses">
+                <div class="panel-head">
+                    <div>
+                        <h2 class="panel-title">فهرست کسب‌وکارها</h2>
+                        <p class="panel-desc">رکوردهای ثبت‌شده در MongoDB؛ داده‌ها به‌صورت دوره‌ای تازه می‌شوند.</p>
+                    </div>
+                    <div class="table-tools">
+                        <div class="search-wrap"><span>⌕</span><input class="control" id="businessSearch"
+                                placeholder="جست‌وجوی نام، تلفن یا آدرس..."></div>
+                        <select class="control" id="categoryFilter" style="width:auto;max-width:180px">
+                            <option value="">همه دسته‌ها</option>
+                        </select>
+                        <button class="btn btn-light" id="exportBtn">⇩ خروجی Excel</button>
+                    </div>
+                </div>
+                <div class="table-wrap">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>نام کسب‌وکار</th>
+                                <th>دسته‌بندی</th>
+                                <th>آدرس</th>
+                                <th>شماره تماس</th>
+                                <th>وب‌سایت</th>
+                                <th>محدوده</th>
+                            </tr>
+                        </thead>
+                        <tbody id="businessRows">
+                            <tr>
+                                <td colspan="6" class="empty">در حال دریافت اطلاعات...</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+                <div class="table-footer"><span id="tableSummary">در حال بارگذاری...</span>
+                    <div class="pagination" id="pagination"></div>
+                </div>
+            </section>
+            <div class="footer-note">Bizz Finder · پنل محلی مدیریت داده‌ها · <span id="lastUpdated">آخرین بروزرسانی:
+                    —</span></div>
+        </main>
+    </div>
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+    <script>
+        (() => {
+            'use strict';
+            const API = {
+                health: '/api/health',
+                businesses: '/api/businesses',
+                stats: '/api/businesses/stats',
+                jobs: '/api/search-jobs',
+                search: '/api/search-jobs',
+                export: '/api/businesses/export.xlsx',
+                batches: '/api/search-jobs/batches'
+            };
+            const state = { businesses: [], jobs: [], page: 1, pageSize: 10, search: '', category: '', city: 'all', lastUpdate: null, busy: false, jobsPage: 1, jobsPages: 1, jobsTotal: 0, batches: [], activeBatchId: null };
+            const logState = { source: null, paused: false, lines: [], maxLines: 500 };
+            const $ = id => document.getElementById(id);
+
+            function addLiveLog(entry) {
+                if (logState.paused) return;
+                const normalized = typeof entry === 'string' ? { message: entry } : (entry || {});
+                const line = {
+                    time: normalized.timestamp || normalized.time || new Date().toISOString(),
+                    level: String(normalized.level || 'info').toLowerCase(),
+                    message: String(normalized.message || normalized.msg || normalized.text || JSON.stringify(normalized))
+                };
+                logState.lines.push(line);
+                if (logState.lines.length > logState.maxLines) logState.lines.splice(0, logState.lines.length - logState.maxLines);
+                const consoleEl = $('logConsole');
+                if (!consoleEl) return;
+                const empty = consoleEl.querySelector('.log-empty'); if (empty) empty.remove();
+                const row = document.createElement('div'); row.className = 'log-line';
+                const time = document.createElement('span'); time.className = 'log-time';
+                const d = new Date(line.time); time.textContent = Number.isNaN(d.getTime()) ? String(line.time) : d.toLocaleTimeString('fa-IR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+                const level = document.createElement('span'); level.className = 'log-level' + (line.level.includes('error') || line.level.includes('fatal') ? ' error' : line.level.includes('warn') ? ' warn' : line.level.includes('success') ? ' success' : ''); level.textContent = line.level.toUpperCase();
+                const msg = document.createElement('span'); msg.textContent = line.message;
+                row.append(time, level, msg); consoleEl.appendChild(row);
+                while (consoleEl.children.length > logState.maxLines) consoleEl.firstElementChild.remove();
+                consoleEl.scrollTop = consoleEl.scrollHeight;
+            }
+
+            function connectLiveLogs() {
+                if (!('EventSource' in window)) {
+                    $('logConnection').textContent = 'این مرورگر SSE را پشتیبانی نمی‌کند';
+                    return;
+                }
+                if (logState.source) logState.source.close();
+                const source = new EventSource('/api/logs/stream');
+                logState.source = source;
+                source.onopen = () => { $('logConnection').innerHTML = '<span class="live-dot"></span>اتصال زنده برقرار است'; };
+                source.onmessage = event => {
+                    try { addLiveLog(JSON.parse(event.data)); } catch { addLiveLog(event.data); }
+                };
+                source.addEventListener('log', event => {
+                    try { addLiveLog(JSON.parse(event.data)); } catch { addLiveLog(event.data); }
+                });
+                source.onerror = () => { $('logConnection').innerHTML = '<span style="color:#ef5363">●</span> اتصال لاگ قطع است؛ تلاش مجدد خودکار'; };
+            }
+            $('clearLogsBtn')?.addEventListener('click', () => { logState.lines = []; $('logConsole').innerHTML = '<div class="log-empty">نمایش لاگ پاک شد؛ لاگ‌های جدید اینجا ظاهر می‌شوند.</div>'; });
+            $('pauseLogsBtn')?.addEventListener('click', () => { logState.paused = !logState.paused; $('pauseLogsBtn').textContent = logState.paused ? 'ادامه نمایش' : 'توقف نمایش'; if (!logState.paused) addLiveLog({ level: 'info', message: 'نمایش لاگ از سر گرفته شد.' }); });
+            const fmt = n => Number(n || 0).toLocaleString('fa-IR');
+            const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+            const clean = value => String(value ?? '').trim();
+            const hasValue = value => clean(value) !== '' && clean(value) !== '—';
+            function showToast(message, error = false) {
+                const el = $('toast'); el.textContent = message; el.classList.toggle('error', error); el.classList.add('show');
+                clearTimeout(showToast.timer); showToast.timer = setTimeout(() => el.classList.remove('show'), 4000);
+            }
+            async function getJson(url, options = {}) {
+                const response = await fetch(url, { headers: { 'Accept': 'application/json', ...(options.headers || {}) }, ...options });
+                if (!response.ok) {
+                    let detail = '';
+                    try { const data = await response.json(); detail = data.message || data.error || ''; } catch { }
+                    throw new Error(detail || `خطای سرور (${response.status})`);
+                }
+                return response.json();
+            }
+            function unwrapList(data, candidates) {
+                if (Array.isArray(data)) return data;
+                for (const key of candidates) if (Array.isArray(data?.[key])) return data[key];
+                if (data?.data) {
+                    if (Array.isArray(data.data)) return data.data;
+                    for (const key of candidates) if (Array.isArray(data.data?.[key])) return data.data[key];
+                }
+                return [];
+            }
+            function pick(obj, keys, fallback = '') {
+                for (const key of keys) if (obj && obj[key] !== undefined && obj[key] !== null) return obj[key];
+                return fallback;
+            }
+            function normalizeBusiness(b) {
+                return {
+                    id: pick(b, ['_id', 'id'], ''),
+                    name: pick(b, ['name', 'title', 'businessName'], 'بدون نام'),
+                    category: pick(b, ['category', 'type'], 'نامشخص'),
+                    city: pick(b, ['city'], ''),
+                    address: pick(b, ['address', 'formattedAddress'], ''),
+                    phone: pick(b, ['phone', 'telephone'], ''),
+                    website: pick(b, ['website', 'site', 'url'], ''),
+                    sourceUrl: pick(b, ['sourceUrl', 'googleMapsUrl', 'mapsUrl'], ''),
+                    verificationStatus: pick(b, ['verificationStatus', 'status'], 'pending'),
+                    createdAt: pick(b, ['createdAt', 'updatedAt'], '')
+                };
+            }
+            function normalizeJob(j) {
+                return {
+                    id: pick(j, ['_id', 'id'], ''),
+                    batchId: pick(j, ['batchId'], ''),
+                    city: pick(j, ['city'], '—'),
+                    category: pick(j, ['category'], 'جست‌وجو'),
+                    status: String(pick(j, ['status', 'state'], 'pending')).toLowerCase(),
+                    totalFound: Number(pick(j, ['totalFound', 'found', 'resultsCount'], 0)) || 0,
+                    totalSaved: Number(pick(j, ['totalSaved', 'saved', 'created'], 0)) || 0,
+                    createdAt: pick(j, ['createdAt', 'startedAt', 'updatedAt'], ''),
+                    error: pick(j, ['errorMessage', 'error'], '')
+                };
+            }
+            function dateText(value) {
+                if (!value) return 'زمان نامشخص';
+                const d = new Date(value);
+                if (Number.isNaN(d.getTime())) return 'زمان نامشخص';
+                return d.toLocaleString('fa-IR', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+            }
+            function percent(part, total) { return total ? Math.round((part / total) * 100) : 0; }
+            function setProgress(id, labelId, value, total) {
+                const p = percent(value, total); $(id).style.width = `${p}%`; $(labelId).textContent = `${fmt(value)} (${fmt(p)}٪)`;
+            }
+            function renderStats(stats = {}) {
+                const all = state.businesses;
+                const total = Number(pick(stats, ['total', 'totalBusinesses', 'count', 'totalCount'], all.length)) || 0;
+                const phones = Number(pick(stats, ['withPhone', 'phoneCount', 'totalWithPhone'], all.filter(x => hasValue(x.phone)).length)) || 0;
+                const websites = Number(pick(stats, ['withWebsite', 'websiteCount', 'totalWithWebsite'], all.filter(x => hasValue(x.website)).length)) || 0;
+                const addresses = Number(pick(stats, ['withAddress', 'addressCount', 'totalWithAddress'], all.filter(x => hasValue(x.address)).length)) || 0;
+                $('totalBusinesses').textContent = fmt(total);
+                $('withPhone').textContent = fmt(phones);
+                $('withWebsite').textContent = fmt(websites);
+                $('totalJobs').textContent = fmt(state.jobsTotal || state.jobs.length);
+                $('phoneRate').textContent = `${fmt(percent(phones, total))}٪ از کل رکوردها`;
+                $('websiteRate').textContent = `${fmt(percent(websites, total))}٪ از کل رکوردها`;
+                $('jobFoot').textContent = `${fmt(state.jobs.filter(j => isRunning(j.status)).length)} عملیات در صفحه فعلی در صف/اجرا`;
+                setProgress('phoneProgress', 'phoneProgressLabel', phones, total);
+                setProgress('websiteProgress', 'websiteProgressLabel', websites, total);
+                setProgress('addressProgress', 'addressProgressLabel', addresses, total);
+            }
+            function isRunning(status) { return ['running', 'processing', 'in_progress', 'pending', 'queued'].includes(String(status).toLowerCase()); }
+            function statusLabel(status) {
+                const s = String(status).toLowerCase();
+                if (['completed', 'complete', 'success', 'done'].includes(s)) return ['تکمیل‌شده', 'tag-ok'];
+                if (['running', 'processing', 'in_progress'].includes(s)) return ['در حال اجرا', 'tag-run'];
+                if (s === 'paused') return ['متوقف‌شده', 'tag-warn'];
+                if (['failed', 'error', 'cancelled'].includes(s)) return ['ناموفق', 'tag-error'];
+                return ['در صف اجرا', 'tag-warn'];
+            }
+            function renderJobs() {
+                const target = $('jobsList');
+                if (!state.jobs.length) { target.innerHTML = '<div class="empty">هنوز عملیاتی ثبت نشده است.</div>'; }
+                else target.innerHTML = state.jobs.map(j => {
+                    const [label, cls] = statusLabel(j.status);
+                    return `<div class="activity-item"><div class="activity-icon">⌕</div><div><div class="activity-name">${esc(j.category)} · ${esc(j.city)}</div><div class="activity-meta">${esc(dateText(j.createdAt))} · ${fmt(j.totalFound)} نتیجه پیدا شد · ${fmt(j.totalSaved)} ذخیره/مرتبط شد${j.error ? ' · ' + esc(j.error) : ''}<br><button type="button" class="page-btn region-export" data-job-id="${esc(j.id)}" style="margin-top:7px">خروجی اکسل همین عملیات</button></div></div><span class="tag ${cls}">${label}</span></div>`;
+                }).join('');
+                $('jobsSummary').textContent = `صفحه ${fmt(state.jobsPage)} از ${fmt(state.jobsPages)} · مجموع ${fmt(state.jobsTotal)} عملیات`;
+                $('jobsPrevBtn').disabled = state.jobsPage <= 1;
+                $('jobsNextBtn').disabled = state.jobsPage >= state.jobsPages;
+            }
+            function renderCategoryFilter() {
+                const select = $('categoryFilter'); const previous = select.value;
+                const cats = [...new Set(state.businesses.map(b => clean(b.category)).filter(c => c && c !== 'نامشخص'))].sort((a, b) => a.localeCompare(b, 'fa'));
+                select.innerHTML = '<option value="">همه دسته‌ها</option>' + cats.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('');
+                if (cats.includes(previous)) select.value = previous;
+            }
+            function filteredBusinesses() {
+                const q = state.search.toLocaleLowerCase('fa');
+                return state.businesses.filter(b => {
+                    const text = [b.name, b.category, b.city, b.address, b.phone, b.website].join(' ').toLocaleLowerCase('fa');
+                    return (!q || text.includes(q)) && (!state.category || b.category === state.category);
+                });
+            }
+            function renderBusinesses() {
+                const filtered = filteredBusinesses(); const totalPages = Math.max(1, Math.ceil(filtered.length / state.pageSize));
+                state.page = Math.min(state.page, totalPages);
+                const start = (state.page - 1) * state.pageSize; const visible = filtered.slice(start, start + state.pageSize);
+                const tbody = $('businessRows');
+                if (!visible.length) tbody.innerHTML = '<tr><td colspan="6" class="empty">موردی مطابق جست‌وجوی شما پیدا نشد.</td></tr>';
+                else tbody.innerHTML = visible.map(b => {
+                    const website = hasValue(b.website) ? `<a href="${safeUrl(b.website)}" target="_blank" rel="noopener noreferrer">مشاهده سایت ↗</a>` : '<span style="color:#a0a9b8">ثبت نشده</span>';
+                    const phone = hasValue(b.phone) ? esc(b.phone) : '<span style="color:#a0a9b8">ثبت نشده</span>';
+                    const address = hasValue(b.address) ? esc(b.address) : '<span style="color:#a0a9b8">ثبت نشده</span>';
+                    return `<tr><td><div class="business-name">${esc(b.name)}</div>${b.sourceUrl ? '<span class="subtext"><a href="' + safeUrl(b.sourceUrl) + '" target="_blank" rel="noopener noreferrer">مشاهده در نقشه ↗</a></span>' : ''}</td><td>${esc(b.category)}</td><td style="max-width:260px">${address}</td><td class="contact-cell">${phone}</td><td>${website}</td><td>${esc(b.city || '—')}</td></tr>`;
+                }).join('');
+                $('tableSummary').textContent = `نمایش ${fmt(visible.length ? start + 1 : 0)} تا ${fmt(start + visible.length)} از ${fmt(filtered.length)} رکورد`;
+                const pagination = $('pagination'); pagination.innerHTML = '';
+                if (totalPages > 1) {
+                    const add = (label, page, disabled = false, active = false) => {
+                        const btn = document.createElement('button'); btn.className = `page-btn${active ? ' active' : ''}`; btn.textContent = label; btn.disabled = disabled; btn.onclick = () => { state.page = page; renderBusinesses(); }; pagination.appendChild(btn);
+                    };
+                    add('‹', Math.max(1, state.page - 1), state.page === 1);
+                    const lo = Math.max(1, state.page - 2), hi = Math.min(totalPages, lo + 4);
+                    for (let p = lo; p <= hi; p++) add(String(p), p, false, p === state.page);
+                    add('›', Math.min(totalPages, state.page + 1), state.page === totalPages);
+                }
+            }
+            function safeUrl(value) {
+                try { const u = new URL(value, location.origin); return ['http:', 'https:'].includes(u.protocol) ? esc(u.href) : '#'; } catch { return '#'; }
+            }
+            async function fetchBusinesses() {
+                // API فعلی، داده‌ها را صفحه‌بندی‌شده در data.items برمی‌گرداند.
+                // همه صفحات شهر انتخاب‌شده را می‌خوانیم تا جست‌وجو و آمار روی کل رکوردها باشد.
+                const all = [];
+                let page = 1;
+                let pages = 1;
+                do {
+                    const params = new URLSearchParams({
+                        city: state.city || 'all',
+                        limit: '100',
+                        page: String(page)
+                    });
+                    const data = await getJson(`${API.businesses}?${params.toString()}`);
+                    const items = unwrapList(data, ['businesses', 'items', 'results', 'records']);
+                    all.push(...items.map(normalizeBusiness));
+                    pages = Math.max(1, Number(data?.pagination?.pages || 1));
+                    page += 1;
+                } while (page <= pages && page <= 100);
+                state.businesses = all;
+                renderCategoryFilter();
+                renderBusinesses();
+            }
+            async function fetchJobs() {
+                const params = new URLSearchParams({ page: String(state.jobsPage), limit: '20' });
+                const data = await getJson(`${API.jobs}?${params.toString()}`);
+                state.jobs = unwrapList(data, ['jobs', 'searchJobs', 'items', 'results']).map(normalizeJob);
+                state.jobsPages = Math.max(1, Number(data?.pagination?.pages || 1));
+                state.jobsTotal = Number(data?.pagination?.total || state.jobs.length);
+                renderJobs();
+            }
+            async function fetchBatches() {
+                const data = await getJson(`${API.batches}?page=1&limit=10`);
+                state.batches = unwrapList(data, ['batches', 'items']);
+                renderBatches();
+            }
+            function renderBatches() {
+                const target = $('batchHistory');
+                if (!state.batches.length) {
+                    target.textContent = 'هنوز فایل اکسل ثبت نشده است.';
+                    return;
+                }
+                target.innerHTML = state.batches.map(batch => {
+                    const total = Number(batch.totalJobs || 0);
+                    const done = Number(batch.completedJobs || 0);
+                    const pct = total ? Math.round(done * 100 / total) : 0;
+                    const status = batch.status === 'completed' ? 'تکمیل‌شده' : batch.status === 'running' ? 'در حال اجرا' : batch.status === 'paused' ? 'متوقف‌شده' : batch.status === 'failed' ? 'ناموفق' : 'در صف';
+                    return `<div class="batch-history-item"><div class="activity-name">${esc(batch.title || 'فایل اکسل')} · ${esc(status)}</div><div class="batch-meta">${fmt(batch.regions?.length || 0)} منطقه × ${fmt(batch.categories?.length || 0)} دسته‌بندی = ${fmt(total)} عملیات · تکمیل ${fmt(done)} · ناموفق ${fmt(batch.failedJobs || 0)} · ${esc(dateText(batch.createdAt))}</div><div class="batch-progress"><span style="width:${pct}%"></span></div><div class="batch-actions"><button class="page-btn select-batch" type="button" data-batch-id="${esc(batch._id)}">نمایش وضعیت</button><button class="page-btn batch-pause" type="button" data-batch-id="${esc(batch._id)}" ${['pending', 'running'].includes(batch.status) ? '' : 'disabled'}>توقف</button><button class="page-btn batch-resume" type="button" data-batch-id="${esc(batch._id)}" ${['pending', 'paused', 'failed'].includes(batch.status) ? '' : 'disabled'}>${batch.status === 'pending' ? 'شروع' : 'ادامه'}</button><button class="page-btn batch-discard" type="button" data-batch-id="${esc(batch._id)}" >کنار گذاشتن</button></div></div>`;
+                }).join('');
+                if (!state.activeBatchId && state.batches[0]) state.activeBatchId = state.batches[0]._id;
+                const active = state.batches.find(x => String(x._id) === String(state.activeBatchId)) || state.batches[0];
+                if (active) showActiveBatch(active);
+            }
+            function showActiveBatch(batch) {
+                state.activeBatchId = batch._id;
+                const total = Number(batch.totalJobs || 0);
+                const done = Number(batch.completedJobs || 0);
+                const failed = Number(batch.failedJobs || 0);
+                const paused = Number(batch.pausedJobs || 0);
+                const pct = total ? Math.round(done * 100 / total) : 0;
+                $('activeBatchSummary').textContent = `${batch.title || 'صف جست‌وجو'} | وضعیت: ${batch.status} | ${fmt(batch.regions?.length || 0)} منطقه × ${fmt(batch.categories?.length || 0)} دسته‌بندی | تکمیل ${fmt(done)} از ${fmt(total)} | ناموفق ${fmt(failed)} | متوقف ${fmt(paused)}${batch.errorMessage ? ' | ' + batch.errorMessage : ''}`;
+                $('activeBatchProgress').style.width = `${pct}%`;
+                $('pauseBatchBtn').disabled = !['pending', 'running'].includes(batch.status);
+                $('resumeBatchBtn').disabled = !['pending', 'paused', 'failed'].includes(batch.status);
+                $('resumeBatchBtn').textContent = batch.status === 'pending' ? '▶ شروع صف' : 'ادامه صف';
+                $('pauseBatchBtn').dataset.batchId = batch._id;
+                $('resumeBatchBtn').dataset.batchId = batch._id;
+                $('discardBatchBtn').dataset.batchId = batch._id;
+                $('discardBatchBtn').disabled = batch.status === 'archived';
+            }
+            async function refreshActiveBatch() {
+                if (!state.activeBatchId) return fetchBatches();
+                const data = await getJson(`${API.jobs}/batch/${encodeURIComponent(state.activeBatchId)}`);
+                if (data?.batch) showActiveBatch(data.batch);
+                await fetchBatches();
+            }
+            async function fetchStats() {
+                try {
+                    const params = new URLSearchParams({ scope: 'global', city: 'all' });
+                    const data = await getJson(`${API.stats}?${params.toString()}`);
+                    // آمار فعلی بک‌اند تعداد تلفن/وب‌سایت را ندارد؛ این دو مقدار از رکوردهای خوانده‌شده محاسبه می‌شوند.
+                    renderStats(data?.stats || data?.data || data || {});
+                } catch {
+                    renderStats({});
+                }
+            }
+            async function checkHealth() {
+                try {
+                    const data = await getJson(API.health);
+                    $('connectionStatus').innerHTML = '<span class="live-dot"></span>سرور متصل است';
+                    $('apiBadge').className = 'tag tag-ok'; $('apiBadge').textContent = 'متصل';
+                    $('apiDetail').textContent = 'پاسخ موفق از API دریافت شد';
+                    $('apiState').className = 'tag tag-ok'; $('apiState').textContent = 'فعال';
+                    const db = data?.mongodb ?? data?.database ?? data?.mongo ?? data?.db;
+                    if (db === true || ['connected', 'ok', 'up', 'ready'].includes(String(db).toLowerCase()) || data?.connected === true) {
+                        $('dbState').className = 'tag tag-ok'; $('dbState').textContent = 'متصل';
+                    } else if (db === false || ['disconnected', 'down', 'error'].includes(String(db).toLowerCase())) {
+                        $('dbState').className = 'tag tag-error'; $('dbState').textContent = 'قطع';
+                    } else {
+                        $('dbState').className = 'tag tag-warn'; $('dbState').textContent = 'API فعال';
+                    }
+                } catch (e) {
+                    $('connectionStatus').innerHTML = '<span style="color:#ef5363">●</span> عدم اتصال به سرور';
+                    $('apiBadge').className = 'tag tag-error'; $('apiBadge').textContent = 'قطع';
+                    $('apiDetail').textContent = 'پاسخی از API دریافت نشد';
+                    $('apiState').className = 'tag tag-error'; $('apiState').textContent = 'قطع';
+                    $('dbState').className = 'tag tag-warn'; $('dbState').textContent = 'نامشخص';
+                }
+            }
+            async function refreshAll(showMessage = false) {
+                const results = await Promise.allSettled([fetchBusinesses(), fetchJobs(), fetchBatches(), checkHealth()]);
+                // بعد از بارگذاری رکوردها، آمار شهر فعلی را محاسبه می‌کنیم.
+                await fetchStats();
+                const fail = results.filter(r => r.status === 'rejected');
+                state.lastUpdate = new Date();
+                const stamp = state.lastUpdate.toLocaleTimeString('fa-IR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+                $('lastUpdated').textContent = `آخرین بروزرسانی: ${stamp}`;
+                $('sideUpdated').textContent = stamp;
+                if (fail.length) {
+                    const dataFail = results[0].status === 'rejected' || results[1].status === 'rejected';
+                    if (dataFail) showToast('دریافت بعضی اطلاعات ناموفق بود؛ مسیرهای API را بررسی کن.', true);
+                } else if (showMessage) showToast('اطلاعات پنل بروزرسانی شد.');
+            }
+            $('refreshBtn').addEventListener('click', () => refreshAll(true));
+            $('jobsRefresh').addEventListener('click', () => refreshAll(true));
+            $('businessSearch').addEventListener('input', e => { state.search = e.target.value; state.page = 1; renderBusinesses(); });
+            $('categoryFilter').addEventListener('change', e => { state.category = e.target.value; state.page = 1; renderBusinesses(); });
+            $('jobsList').addEventListener('click', e => {
+                const btn = e.target.closest('.region-export');
+                if (!btn) return;
+                const jobId = clean(btn.dataset.jobId);
+                if (!jobId) { showToast('شناسه عملیات موجود نیست؛ خروجی لغو شد.', true); return; }
+                const params = new URLSearchParams({ jobId });
+                location.href = `${API.export}?${params.toString()}`;
+            });
+            $('jobsPrevBtn').addEventListener('click', async () => { if (state.jobsPage > 1) { state.jobsPage--; await fetchJobs(); } });
+            $('jobsNextBtn').addEventListener('click', async () => { if (state.jobsPage < state.jobsPages) { state.jobsPage++; await fetchJobs(); } });
+            $('exportBtn').addEventListener('click', () => {
+                const params = new URLSearchParams({ city: 'all', scope: 'global' });
+                if (state.category) params.set('category', state.category);
+                location.href = `${API.export}?${params.toString()}`;
+            });
+            $('searchForm').addEventListener('submit', async e => {
+                e.preventDefault();
+                if (state.busy) return;
+                const city = clean($('city').value); const category = clean($('category').value);
+                const maxResults = Number($('maxResults').value);
+                if (!city || !category) { showToast('لطفاً شهر و دسته‌بندی را وارد کن.', true); return; }
+                const btn = $('startSearchBtn'); state.busy = true; btn.disabled = true; btn.textContent = 'در حال ارسال درخواست...';
+                try {
+                    state.city = 'all';
+                    state.page = 1;
+                    const payload = { city, category, source: 'google-maps' };
+                    const data = await getJson(API.search, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+                    showToast(data.message || data.job?.message || 'درخواست جست‌وجو به سرور ارسال شد.');
+                    await refreshAll();
+                } catch (err) {
+                    showToast(`شروع جست‌وجو انجام نشد: ${err.message}. نام فیلدهای مورد انتظار API را بررسی کن.`, true);
+                } finally {
+                    state.busy = false; btn.disabled = false; btn.textContent = '▶ شروع جست‌وجو';
+                }
+            });
+            $('batchUploadForm').addEventListener('submit', async e => {
+                e.preventDefault();
+                const file = $('batchExcelFile').files?.[0];
+                if (!file) { showToast('ابتدا فایل اکسل را انتخاب کن.', true); return; }
+                const btn = $('batchUploadBtn');
+                btn.disabled = true; btn.textContent = 'در حال بررسی و ساخت صف...';
+                try {
+                    const form = new FormData(); form.append('file', file);
+                    const data = await getJson(`${API.jobs}/batch/upload`, { method: 'POST', body: form });
+                    state.activeBatchId = data.batch?._id || null;
+                    showToast(data.message || 'صف جست‌وجو ساخته شد.');
+                    $('batchExcelFile').value = '';
+                    await Promise.all([fetchBatches(), fetchJobs()]);
+                } catch (err) { showToast(`بارگذاری فایل ناموفق بود: ${err.message}`, true); }
+                finally { btn.disabled = false; btn.textContent = 'آپلود و ساخت صف (بدون شروع خودکار)'; }
+            });
+            $('pauseBatchBtn').addEventListener('click', async () => {
+                const id = $('pauseBatchBtn').dataset.batchId; if (!id) return;
+                try {
+                    $('pauseBatchBtn').disabled = true;
+                    await getJson(`${API.jobs}/batch/${id}/pause`, { method: 'POST' });
+                    showToast('صف فوراً متوقف شد؛ اطلاعات ذخیره‌شده باقی ماند.');
+                    await Promise.all([fetchBatches(), fetchJobs()]);
+                } catch (err) { showToast(err.message, true); }
+            });
+            $('discardBatchBtn').addEventListener('click', async () => {
+                const id = $('discardBatchBtn').dataset.batchId; if (!id) return;
+                const approved = confirm('فقط صف و جست‌وجوهای این فایل کنار گذاشته می‌شوند. اطلاعات کسب‌وکارهایی که تا الان ذخیره شده‌اند حذف نمی‌شوند. ادامه می‌دهی؟');
+                if (!approved) return;
+                try {
+                    $('discardBatchBtn').disabled = true;
+                    await getJson(`${API.jobs}/batch/${id}/discard`, { method: 'POST' });
+                    if (String(state.activeBatchId) === String(id)) state.activeBatchId = null;
+                    showToast('صف کنار گذاشته شد؛ اطلاعات کسب‌وکارها حفظ شدند.');
+                    await Promise.all([fetchBatches(), fetchJobs()]);
+                } catch (err) { showToast(err.message, true); }
+            });
+            $('resumeBatchBtn').addEventListener('click', async () => {
+                const id = $('resumeBatchBtn').dataset.batchId; if (!id) return;
+                try { await getJson(`${API.jobs}/batch/${id}/resume`, { method: 'POST' }); showToast('ادامه صف درخواست شد.'); await fetchBatches(); }
+                catch (err) { showToast(err.message, true); }
+            });
+            $('refreshBatchBtn').addEventListener('click', async () => { try { await Promise.all([fetchBatches(), fetchJobs()]); showToast('وضعیت صف بروزرسانی شد.'); } catch (err) { showToast(err.message, true); } });
+            $('batchHistory').addEventListener('click', async e => {
+                const select = e.target.closest('.select-batch');
+                const pause = e.target.closest('.batch-pause');
+                const resume = e.target.closest('.batch-resume');
+                const discard = e.target.closest('.batch-discard');
+                const id = (select || pause || resume || discard)?.dataset.batchId;
+                if (!id) return;
+                try {
+                    if (discard) {
+                        const approved = confirm('فقط صف و جست‌وجوهای این فایل کنار گذاشته می‌شوند؛ اطلاعات کسب‌وکارهای ذخیره‌شده حذف نمی‌شوند. ادامه می‌دهی؟');
+                        if (!approved) return;
+                        await getJson(`${API.jobs}/batch/${id}/discard`, { method: 'POST' });
+                        if (String(state.activeBatchId) === String(id)) state.activeBatchId = null;
+                    } else if (pause) await getJson(`${API.jobs}/batch/${id}/pause`, { method: 'POST' });
+                    else if (resume) await getJson(`${API.jobs}/batch/${id}/resume`, { method: 'POST' });
+                    if (!discard) {
+                        state.activeBatchId = id;
+                        const data = await getJson(`${API.jobs}/batch/${id}`);
+                        if (data.batch) showActiveBatch(data.batch);
+                    }
+                    await fetchBatches();
+                    await fetchJobs();
+                    if (pause || resume || discard) showToast(discard ? 'صف کنار گذاشته شد؛ داده‌های کسب‌وکار حفظ شدند.' : pause ? 'صف فوراً متوقف شد.' : 'ادامه صف درخواست شد.');
+                } catch (err) { showToast(err.message, true); }
+            });
+            document.querySelectorAll('.nav-item[href^="#"]').forEach(link => link.addEventListener('click', () => {
+                document.querySelectorAll('.nav-item').forEach(x => x.classList.remove('active')); link.classList.add('active');
+            }));
+            refreshAll();
+            connectLiveLogs();
+            setInterval(() => refreshAll(false), 5000);
+        })();
+    </script>
+</body>
+
+</html>

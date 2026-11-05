@@ -1,0 +1,452 @@
+import mongoose from 'mongoose';
+import SearchJob from '../models/SearchJob.js';
+import SearchBatch from '../models/SearchBatch.js';
+import Business from '../models/Business.js';
+import { searchBusinesses } from './source.service.js';
+import { restartGoogleMaps, closeReviewBrowser } from './browser.service.js';
+import { publishLog } from '../utils/live-logs.js';
+
+const MAX_CAPTCHA_RESTARTS = 2;
+let workerRunning = false;
+let workerScheduled = false;
+const activeExecutions = new Map();
+
+const clean = value => String(value ?? '').replace(/\s+/g, ' ').trim();
+
+function normalizeUrl(value) {
+    const raw = clean(value);
+    if (!raw) return '';
+    try {
+        const url = new URL(raw);
+        url.search = '';
+        url.hash = '';
+        return url.toString().replace(/\/$/, '');
+    } catch {
+        return raw;
+    }
+}
+
+function cancellationKind(signal) {
+    const reason = String(signal?.reason || '');
+    return reason === 'discard' ? 'discard' : 'pause';
+}
+
+function throwIfAborted(signal) {
+    if (signal?.aborted) {
+        const error = new Error(signal.reason === 'discard' ? 'این صف کنار گذاشته شد.' : 'صف طبق درخواست کاربر متوقف شد.');
+        error.name = 'AbortError';
+        error.reason = signal.reason;
+        throw error;
+    }
+}
+
+async function saveOrUpdateBusiness(item, job) {
+    const name = clean(item?.name);
+    const rawSourceUrl = clean(item?.sourceUrl);
+    const sourceUrl = normalizeUrl(rawSourceUrl);
+    if (!name || !sourceUrl) return 'skipped';
+
+    const incoming = { name, source: 'google-maps', sourceUrl };
+    for (const field of ['address', 'phone', 'website']) {
+        const value = clean(item?.[field]);
+        if (value) incoming[field] = value;
+    }
+
+    const sourceMatch = { source: 'google-maps', $or: [{ sourceUrl }, { sourceUrl: rawSourceUrl }] };
+    let business = await Business.findOne(sourceMatch);
+    if (!business) {
+        try {
+            await Business.create({
+                ...incoming,
+                city: clean(job.city),
+                category: clean(job.category),
+                searchJobIds: [job._id],
+                searchJobRefs: [{ jobId: job._id, city: clean(job.city), category: clean(job.category) }],
+                verificationStatus: 'pending',
+                lastCheckedAt: new Date()
+            });
+            return 'created';
+        } catch (error) {
+            business = await Business.findOne(sourceMatch);
+            if (!business) throw error;
+        }
+    }
+
+    let changed = false;
+    for (const [field, value] of Object.entries(incoming)) {
+        if (value && business[field] !== value) {
+            business[field] = value;
+            changed = true;
+        }
+    }
+    const jobId = String(job._id);
+    if (!(business.searchJobIds || []).some(id => String(id) === jobId)) {
+        business.searchJobIds = [...(business.searchJobIds || []), job._id];
+        changed = true;
+    }
+    if (!(business.searchJobRefs || []).some(ref => String(ref.jobId) === jobId)) {
+        business.searchJobRefs = [...(business.searchJobRefs || []), {
+            jobId: job._id, city: clean(job.city), category: clean(job.category)
+        }];
+        changed = true;
+    }
+    if (changed) {
+        business.lastCheckedAt = new Date();
+        await business.save();
+        return 'updated';
+    }
+    return 'existing';
+}
+
+export async function refreshBatchCounters(batchId) {
+    if (!batchId) return null;
+    const batch = await SearchBatch.findById(batchId);
+    if (!batch || batch.status === 'archived' || batch.archivedAt) return batch;
+
+    const [completedJobs, failedJobs, pausedJobs, pendingJobs, runningJobs] = await Promise.all([
+        SearchJob.countDocuments({ batchId, status: 'completed' }),
+        SearchJob.countDocuments({ batchId, status: 'failed' }),
+        SearchJob.countDocuments({ batchId, status: 'paused' }),
+        SearchJob.countDocuments({ batchId, status: 'pending' }),
+        SearchJob.countDocuments({ batchId, status: 'running' })
+    ]);
+
+    batch.completedJobs = completedJobs;
+    batch.failedJobs = failedJobs;
+    batch.pausedJobs = pausedJobs;
+
+    if (runningJobs > 0) batch.status = 'running';
+    else if (batch.pauseRequested || pausedJobs > 0) batch.status = 'paused';
+    else if (failedJobs > 0) batch.status = 'failed';
+    else if (pendingJobs > 0) batch.status = 'pending';
+    else {
+        batch.status = 'completed';
+        batch.pauseRequested = false;
+        batch.completedAt = new Date();
+        batch.currentJobId = null;
+    }
+    await batch.save();
+    return batch;
+}
+
+async function executeJob(job, signal) {
+    const discoveredUrls = new Set();
+    const savedUrls = new Set();
+
+    throwIfAborted(signal);
+    if (job.batchId) {
+        const batchBeforeStart = await SearchBatch.findById(job.batchId).lean();
+        if (!batchBeforeStart || batchBeforeStart.status === 'archived' || batchBeforeStart.pauseRequested) {
+            return batchBeforeStart?.status === 'archived' ? 'discarded' : 'paused';
+        }
+    }
+
+    job.status = 'running';
+    job.startedAt = new Date();
+    job.completedAt = undefined;
+    job.errorMessage = '';
+    job.totalFound = Number(job.totalFound) || 0;
+    job.totalSaved = Number(job.totalSaved) || 0;
+    await job.save();
+
+    if (job.batchId) {
+        await SearchBatch.findByIdAndUpdate(job.batchId, {
+            status: 'running', currentJobId: job._id,
+            startedAt: new Date(), errorMessage: ''
+        });
+    }
+
+    publishLog('info', `شروع جست‌وجو ${job.batchId ? `(${job.sequence}) ` : ''}: ${job.category} در ${job.city}`, {
+        jobId: String(job._id), batchId: job.batchId ? String(job.batchId) : null
+    });
+
+    for (let attempt = 0; attempt <= MAX_CAPTCHA_RESTARTS; attempt++) {
+        try {
+            throwIfAborted(signal);
+            const result = await searchBusinesses({
+                city: job.city,
+                category: job.category,
+                signal,
+                onBusiness: async item => {
+                    throwIfAborted(signal);
+                    const url = normalizeUrl(item?.sourceUrl);
+                    if (!url) return;
+                    discoveredUrls.add(url);
+                    const outcome = await saveOrUpdateBusiness(item, job);
+                    if (outcome !== 'skipped') savedUrls.add(url);
+                    job.totalFound = Math.max(Number(job.totalFound) || 0, discoveredUrls.size);
+                    job.totalSaved = savedUrls.size;
+                    await job.save();
+                }
+            });
+
+            throwIfAborted(signal);
+            for (const item of result.businesses || []) {
+                const url = normalizeUrl(item?.sourceUrl);
+                if (!url) continue;
+                discoveredUrls.add(url);
+                const outcome = await saveOrUpdateBusiness(item, job);
+                if (outcome !== 'skipped') savedUrls.add(url);
+            }
+
+            job.totalFound = Math.max(Number(result.totalFound) || 0, discoveredUrls.size);
+            job.totalSaved = savedUrls.size;
+
+            if (result.captchaDetected || result.detailsBlocked) {
+                if (attempt < MAX_CAPTCHA_RESTARTS) {
+                    job.retryCount = attempt + 1;
+                    await job.save();
+                    publishLog('warn', `کپچا شناسایی شد؛ پیشرفت ذخیره شد. راه‌اندازی مجدد مرورگر (${attempt + 1}/${MAX_CAPTCHA_RESTARTS})`, {
+                        jobId: String(job._id)
+                    });
+                    await restartGoogleMaps();
+                    continue;
+                }
+
+                job.status = 'paused';
+                job.errorMessage = 'پس از دو بار راه‌اندازی مجدد مرورگر، کپچا همچنان وجود دارد. صف برای بررسی دستی متوقف شد.';
+                job.completedAt = new Date();
+                await job.save();
+                if (job.batchId) {
+                    await SearchBatch.findByIdAndUpdate(job.batchId, {
+                        status: 'paused', pauseRequested: true,
+                        errorMessage: job.errorMessage, currentJobId: null
+                    });
+                }
+                publishLog('error', job.errorMessage, { jobId: String(job._id) });
+                return 'paused';
+            }
+
+            job.status = 'completed';
+            job.completedAt = new Date();
+            job.errorMessage = '';
+            job.retryCount = attempt;
+            await job.save();
+            publishLog('success', `پایان جست‌وجو | ${job.category} در ${job.city} | پیدا: ${job.totalFound} | مرتبط با این عملیات: ${job.totalSaved}`, {
+                jobId: String(job._id)
+            });
+            return 'completed';
+        } catch (error) {
+            if (signal?.aborted || error?.name === 'AbortError') {
+                const kind = cancellationKind(signal);
+                const archived = kind === 'discard' || (job.batchId && await SearchBatch.exists({ _id: job.batchId, status: 'archived' }));
+                job.status = archived ? 'discarded' : 'paused';
+                job.totalFound = Math.max(Number(job.totalFound) || 0, discoveredUrls.size);
+                job.totalSaved = savedUrls.size;
+                job.errorMessage = archived ? 'صف کنار گذاشته شد.' : 'عملیات جاری با توقف فوری متوقف شد؛ نتایج ذخیره‌شده حفظ شدند.';
+                job.completedAt = new Date();
+                await job.save();
+                publishLog('warn', job.errorMessage, { jobId: String(job._id), batchId: job.batchId ? String(job.batchId) : null });
+                return archived ? 'discarded' : 'paused';
+            }
+
+            job.status = 'failed';
+            job.totalFound = Math.max(Number(job.totalFound) || 0, discoveredUrls.size);
+            job.totalSaved = savedUrls.size;
+            job.errorMessage = String(error?.message || error).slice(0, 2000);
+            job.completedAt = new Date();
+            await job.save();
+            publishLog('error', `عملیات ناموفق شد: ${job.errorMessage}`, { jobId: String(job._id) });
+            if (job.batchId) {
+                const batch = await SearchBatch.findById(job.batchId);
+                if (batch && batch.status !== 'archived') {
+                    batch.status = 'failed';
+                    batch.errorMessage = job.errorMessage;
+                    batch.completedAt = new Date();
+                    await batch.save();
+                }
+            }
+            return 'failed';
+        }
+    }
+    return 'paused';
+}
+
+async function findNextRunnableJob() {
+    const runnableBatchIds = await SearchBatch.find({
+        status: { $in: ['pending', 'running'] },
+        pauseRequested: false,
+        archivedAt: null
+    }).distinct('_id');
+
+    return SearchJob.find({
+        status: 'pending',
+        $or: [
+            { batchId: null },
+            { batchId: { $in: runnableBatchIds } }
+        ]
+    }).sort({ createdAt: 1, sequence: 1 }).limit(1).lean();
+}
+
+async function workerLoop() {
+    if (workerRunning) return;
+    workerRunning = true;
+    try {
+        while (true) {
+            const candidates = await findNextRunnableJob();
+            const candidate = candidates[0];
+            if (!candidate) break;
+
+            const job = await SearchJob.findById(candidate._id);
+            if (!job || job.status !== 'pending') continue;
+
+            if (job.batchId) {
+                const batch = await SearchBatch.findById(job.batchId).lean();
+                if (!batch || batch.status === 'archived' || batch.pauseRequested || !['pending', 'running'].includes(batch.status)) continue;
+            }
+
+            const controller = new AbortController();
+            let finish;
+            const done = new Promise(resolve => { finish = resolve; });
+            const key = job.batchId ? String(job.batchId) : `job:${job._id}`;
+            const execution = { controller, jobId: String(job._id), done };
+            activeExecutions.set(key, execution);
+
+            let result;
+            try {
+                result = await executeJob(job, controller.signal);
+            } finally {
+                finish();
+                if (activeExecutions.get(key) === execution) activeExecutions.delete(key);
+            }
+
+            if (job.batchId) {
+                const batch = await refreshBatchCounters(job.batchId);
+                if (result === 'paused' || result === 'failed' || result === 'discarded') break;
+                if (batch?.pauseRequested || batch?.status === 'archived') break;
+            }
+        }
+    } catch (error) {
+        publishLog('error', `خطای Worker صف: ${error?.message || error}`);
+    } finally {
+        workerRunning = false;
+        // اگر بین آخرین بررسی و خاموش شدن Worker، کاری به صف اضافه شده باشد.
+        const runnableBatchIds = await SearchBatch.find({
+            status: { $in: ['pending', 'running'] },
+            pauseRequested: false,
+            archivedAt: null
+        }).distinct('_id');
+        const pendingJobs = await SearchJob.exists({
+            status: 'pending',
+            $or: [{ batchId: null }, { batchId: { $in: runnableBatchIds } }]
+        });
+        if (pendingJobs) wakeSearchQueue();
+    }
+}
+
+export function wakeSearchQueue() {
+    if (workerRunning || workerScheduled) return;
+    workerScheduled = true;
+    setImmediate(() => {
+        workerScheduled = false;
+        workerLoop().catch(error => publishLog('error', `Worker: ${error?.message || error}`));
+    });
+}
+
+export async function recoverSearchQueue() {
+    const archivedBatches = await SearchBatch.find({ status: 'archived' }).distinct('_id');
+    if (archivedBatches.length) {
+        await SearchJob.updateMany(
+            { batchId: { $in: archivedBatches }, status: { $in: ['pending', 'running', 'paused', 'failed'] } },
+            { $set: { status: 'discarded', completedAt: new Date(), errorMessage: 'صف کنار گذاشته شده است.' } }
+        );
+    }
+
+    const pausedBatches = await SearchBatch.find({ status: 'paused' }).distinct('_id');
+    if (pausedBatches.length) {
+        await SearchJob.updateMany(
+            { batchId: { $in: pausedBatches }, status: 'running' },
+            { $set: { status: 'paused', completedAt: new Date(), errorMessage: 'سرور هنگام اجرای عملیات متوقف شده بود.' } }
+        );
+    }
+    await SearchJob.updateMany(
+        { batchId: null, status: 'running' },
+        { $set: { status: 'pending' } }
+    );
+    await SearchJob.updateMany(
+        { batchId: { $nin: [...archivedBatches, ...pausedBatches] }, status: 'running' },
+        { $set: { status: 'pending' } }
+    );
+    await SearchBatch.updateMany(
+        { status: 'running', pauseRequested: false, archivedAt: null },
+        { $set: { status: 'pending', currentJobId: null } }
+    );
+    await SearchBatch.updateMany(
+        { status: 'running', pauseRequested: true, archivedAt: null },
+        { $set: { status: 'paused', currentJobId: null } }
+    );
+    publishLog('info', 'بازیابی صف انجام شد. برای شروع جست‌وجو باید دستور شروع صادر شود.');
+}
+
+async function abortBatchExecution(batchId, reason) {
+    const execution = activeExecutions.get(String(batchId));
+    if (!execution) return;
+    execution.controller.abort(reason);
+    // بستن مرورگر باعث می‌شود عملیات Puppeteer جاری نیز فوراً قطع شود.
+    await closeReviewBrowser().catch(error => {
+        publishLog('warn', `بستن مرورگر پس از درخواست توقف ناموفق بود: ${error?.message || error}`, { batchId: String(batchId) });
+    });
+    await execution.done;
+}
+
+export async function pauseSearchBatch(batchId) {
+    if (!mongoose.isValidObjectId(batchId)) throw new Error('شناسه دسته جست‌وجو نامعتبر است.');
+    const batch = await SearchBatch.findById(batchId);
+    if (!batch || batch.status === 'archived') return null;
+
+    batch.pauseRequested = true;
+    batch.status = 'paused';
+    await batch.save();
+
+    await abortBatchExecution(batchId, 'pause');
+    await SearchJob.updateMany(
+        { batchId, status: 'pending' },
+        { $set: { status: 'paused', errorMessage: 'در انتظار ادامه صف متوقف شد.' } }
+    );
+    await refreshBatchCounters(batchId);
+    publishLog('warn', 'توقف فوری صف انجام شد؛ داده‌های کسب‌وکار ذخیره‌شده حفظ شدند.', { batchId: String(batchId) });
+    return SearchBatch.findById(batchId).lean();
+}
+
+export async function discardSearchBatch(batchId) {
+    if (!mongoose.isValidObjectId(batchId)) throw new Error('شناسه دسته جست‌وجو نامعتبر است.');
+    const batch = await SearchBatch.findById(batchId);
+    if (!batch) return null;
+    if (batch.status === 'archived') return batch.toObject();
+
+    // ابتدا دسته از چرخه انتخاب Worker خارج می‌شود تا هیچ جاب تازه‌ای شروع نشود.
+    batch.status = 'archived';
+    batch.archivedAt = new Date();
+    batch.pauseRequested = true;
+    batch.currentJobId = null;
+    await batch.save();
+
+    await abortBatchExecution(batchId, 'discard');
+    await SearchJob.updateMany(
+        { batchId, status: { $in: ['pending', 'running', 'paused', 'failed', 'cancelled'] } },
+        { $set: { status: 'discarded', completedAt: new Date(), errorMessage: 'صف توسط کاربر کنار گذاشته شد.' } }
+    );
+    publishLog('warn', 'صف جست‌وجو کنار گذاشته شد؛ اطلاعات کسب‌وکارهای ذخیره‌شده حذف نشدند.', { batchId: String(batchId) });
+    return SearchBatch.findById(batchId).lean();
+}
+
+export async function resumeSearchBatch(batchId) {
+    if (!mongoose.isValidObjectId(batchId)) throw new Error('شناسه دسته جست‌وجو نامعتبر است.');
+    const batch = await SearchBatch.findById(batchId);
+    if (!batch || batch.status === 'archived' || batch.archivedAt) return null;
+
+    batch.pauseRequested = false;
+    batch.status = 'pending';
+    batch.errorMessage = '';
+    batch.completedAt = undefined;
+    await batch.save();
+
+    await SearchJob.updateMany(
+        { batchId, status: { $in: ['paused', 'failed'] } },
+        { $set: { status: 'pending', errorMessage: '', completedAt: null } }
+    );
+    await refreshBatchCounters(batchId);
+    wakeSearchQueue();
+    return SearchBatch.findById(batchId).lean();
+}
+
