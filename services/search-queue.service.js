@@ -117,8 +117,8 @@ export async function refreshBatchCounters(batchId) {
 
     if (runningJobs > 0) batch.status = 'running';
     else if (batch.pauseRequested || pausedJobs > 0) batch.status = 'paused';
-    else if (failedJobs > 0) batch.status = 'failed';
     else if (pendingJobs > 0) batch.status = 'pending';
+    else if (failedJobs > 0) batch.status = 'failed';
     else {
         batch.status = 'completed';
         batch.pauseRequested = false;
@@ -312,7 +312,8 @@ async function workerLoop() {
 
             if (job.batchId) {
                 const batch = await refreshBatchCounters(job.batchId);
-                if (result === 'paused' || result === 'failed' || result === 'discarded') break;
+                if (result === 'paused' || result === 'discarded') break;
+                // شکست یک جست‌وجو نباید بقیه جست‌وجوهای همان صف را متوقف کند.
                 if (batch?.pauseRequested || batch?.status === 'archived') break;
             }
         }
@@ -449,4 +450,3 @@ export async function resumeSearchBatch(batchId) {
     wakeSearchQueue();
     return SearchBatch.findById(batchId).lean();
 }
-

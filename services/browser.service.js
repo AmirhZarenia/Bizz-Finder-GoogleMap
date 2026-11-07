@@ -134,36 +134,77 @@ function throwIfAborted(signal) {
     }
 }
 
-export async function openMapsSearch({ city, category, signal }) {
-    throwIfAborted(signal);
-    const { browser: activeBrowser, page: activePage } = await openGoogleMaps();
-    throwIfAborted(signal);
-    const query = [category, city].filter(Boolean).join(' ').trim();
-    const url = 'https://www.google.com/maps/search/' + encodeURIComponent(query);
+function isBodyWaitFailure(error) {
+    return /waiting for selector [`'"]?body[`'"]? failed|waiting for selector.*body.*failed/i
+        .test(error?.message || String(error));
+}
 
-    await activePage.goto(url, {
-        waitUntil: 'domcontentloaded',
-        timeout: 45000
-    });
-    throwIfAborted(signal);
-    await activePage.waitForSelector('body', { timeout: 15000 });
-    await new Promise((resolve, reject) => {
+function waitBeforeRetry(ms, signal) {
+    return new Promise((resolve, reject) => {
+        throwIfAborted(signal);
+        const timer = setTimeout(() => {
+            signal?.removeEventListener('abort', onAbort);
+            resolve();
+        }, ms);
         const onAbort = () => {
             clearTimeout(timer);
+            signal?.removeEventListener('abort', onAbort);
             const error = new Error('عملیات جست‌وجو متوقف شد.');
             error.name = 'AbortError';
             reject(error);
         };
-        const timer = setTimeout(() => {
-            signal?.removeEventListener('abort', onAbort);
-            resolve();
-        }, 3500);
-        if (signal?.aborted) onAbort();
-        else signal?.addEventListener('abort', onAbort, { once: true });
+        signal?.addEventListener('abort', onAbort, { once: true });
     });
-    throwIfAborted(signal);
+}
 
-    return { browser: activeBrowser, page: activePage, query, url };
+export async function openMapsSearch({ city, category, signal }) {
+    throwIfAborted(signal);
+    const query = [city, category].filter(Boolean).join(' ').trim();
+    const url = 'https://www.google.com/maps/search/' + encodeURIComponent(query);
+    const maxRecoveries = 2;
+    let lastError;
+
+    for (let attempt = 0; attempt <= maxRecoveries; attempt++) {
+        throwIfAborted(signal);
+
+        try {
+            const { browser: activeBrowser, page: activePage } = await openGoogleMaps();
+            throwIfAborted(signal);
+
+            await activePage.goto(url, {
+                waitUntil: 'domcontentloaded',
+                timeout: 45000
+            });
+
+            throwIfAborted(signal);
+            await activePage.waitForSelector('body', { timeout: 15000 });
+
+            await waitBeforeRetry(3500, signal);
+            throwIfAborted(signal);
+
+            console.log(`[GoogleMaps] صفحه جست‌وجو آماده شد: ${query}`);
+            return { browser: activeBrowser, page: activePage, query, url };
+        } catch (error) {
+            if (signal?.aborted || error?.name === 'AbortError') throw error;
+
+            lastError = error;
+            if (!isBodyWaitFailure(error) || attempt >= maxRecoveries) {
+                throw error;
+            }
+
+            console.warn(
+                `[GoogleMaps] خطای بارگذاری body؛ راه‌اندازی مجدد مرورگر و تلاش مجدد (${attempt + 1}/${maxRecoveries})`
+            );
+
+            await restartGoogleMaps().catch(recoveryError => {
+                console.warn('[GoogleMaps] راه‌اندازی مجدد مرورگر ناموفق بود:', recoveryError?.message || recoveryError);
+            });
+
+            await waitBeforeRetry(2000, signal);
+        }
+    }
+
+    throw lastError || new Error('بازکردن صفحه جست‌وجوی Google Maps ناموفق بود.');
 }
 
 export async function closeReviewBrowser() {
