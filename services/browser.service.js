@@ -139,6 +139,17 @@ function isBodyWaitFailure(error) {
         .test(error?.message || String(error));
 }
 
+function isNavigationTimeout(error) {
+    const message = error?.message || String(error);
+
+    return /navigation timeout|timeout.*navigation|navigation.*timed out/i
+        .test(message);
+}
+
+function isRecoverableNavigationFailure(error) {
+    return isBodyWaitFailure(error) || isNavigationTimeout(error);
+}
+
 function waitBeforeRetry(ms, signal) {
     return new Promise((resolve, reject) => {
         throwIfAborted(signal);
@@ -157,10 +168,13 @@ function waitBeforeRetry(ms, signal) {
     });
 }
 
+
 export async function openMapsSearch({ city, category, signal }) {
     throwIfAborted(signal);
+
     const query = [city, category].filter(Boolean).join(' ').trim();
     const url = 'https://www.google.com/maps/search/' + encodeURIComponent(query);
+
     const maxRecoveries = 2;
     let lastError;
 
@@ -168,7 +182,11 @@ export async function openMapsSearch({ city, category, signal }) {
         throwIfAborted(signal);
 
         try {
-            const { browser: activeBrowser, page: activePage } = await openGoogleMaps();
+            const {
+                browser: activeBrowser,
+                page: activePage
+            } = await openGoogleMaps();
+
             throwIfAborted(signal);
 
             await activePage.goto(url, {
@@ -177,35 +195,77 @@ export async function openMapsSearch({ city, category, signal }) {
             });
 
             throwIfAborted(signal);
-            await activePage.waitForSelector('body', { timeout: 15000 });
+
+            await activePage.waitForSelector('body', {
+                timeout: 15000
+            });
 
             await waitBeforeRetry(3500, signal);
+
             throwIfAborted(signal);
 
             console.log(`[GoogleMaps] صفحه جست‌وجو آماده شد: ${query}`);
-            return { browser: activeBrowser, page: activePage, query, url };
-        } catch (error) {
-            if (signal?.aborted || error?.name === 'AbortError') throw error;
 
-            lastError = error;
-            if (!isBodyWaitFailure(error) || attempt >= maxRecoveries) {
+            return {
+                browser: activeBrowser,
+                page: activePage,
+                query,
+                url
+            };
+
+        } catch (error) {
+
+            if (signal?.aborted || error?.name === 'AbortError') {
                 throw error;
             }
 
+            lastError = error;
+
+            // فقط خطاهای مربوط به بارگذاری صفحه قابل بازیابی هستند.
+            if (
+                !isRecoverableNavigationFailure(error) ||
+                attempt >= maxRecoveries
+            ) {
+                throw error;
+            }
+
+            const failureType = isNavigationTimeout(error)
+                ? 'Navigation timeout'
+                : 'Body selector timeout';
+
             console.warn(
-                `[GoogleMaps] خطای بارگذاری body؛ راه‌اندازی مجدد مرورگر و تلاش مجدد (${attempt + 1}/${maxRecoveries})`
+                `[GoogleMaps] ${failureType}؛ راه‌اندازی مجدد مرورگر و تلاش مجدد (${attempt + 1}/${maxRecoveries})`
             );
 
-            await restartGoogleMaps().catch(recoveryError => {
-                console.warn('[GoogleMaps] راه‌اندازی مجدد مرورگر ناموفق بود:', recoveryError?.message || recoveryError);
-            });
+            console.warn(
+                `[GoogleMaps] علت خطا: ${error?.message || error}`
+            );
 
-            await waitBeforeRetry(2000, signal);
+            // بستن مرورگر قبلی و راه‌اندازی مجدد
+            try {
+                await restartGoogleMaps();
+
+                console.log(
+                    '[GoogleMaps] مرورگر با موفقیت مجدداً راه‌اندازی شد.'
+                );
+
+            } catch (recoveryError) {
+
+                console.warn(
+                    '[GoogleMaps] راه‌اندازی مجدد مرورگر ناموفق بود:',
+                    recoveryError?.message || recoveryError
+                );
+            }
+
+            await waitBeforeRetry(2500, signal);
         }
     }
 
-    throw lastError || new Error('بازکردن صفحه جست‌وجوی Google Maps ناموفق بود.');
+    throw lastError || new Error(
+        'بازکردن صفحه جست‌وجوی Google Maps ناموفق بود.'
+    );
 }
+
 
 export async function closeReviewBrowser() {
     const oldBrowser = browser;
