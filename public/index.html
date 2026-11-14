@@ -578,6 +578,26 @@
             color: #99a3b5;
         }
 
+        .date-filter-item {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+
+        .date-filter-item label {
+            font-size: 10px;
+            color: var(--muted);
+            font-weight: 600;
+        }
+
+        .date-filter-item input {
+            width: 145px;
+            padding: 8px 10px;
+            direction: ltr;
+            text-align: center;
+        }
+        .date-filter-item input::placeholder { color: #a0a9b8; }
+
         .table-wrap {
             width: 100%;
             overflow-x: auto;
@@ -1236,6 +1256,15 @@
                         <select class="control" id="categoryFilter" style="width:auto;max-width:180px">
                             <option value="">همه دسته‌ها</option>
                         </select>
+                        <div class="date-filter-item">
+                            <label for="businessDateFrom">از تاریخ ثبت</label>
+                            <input class="control" type="text" id="businessDateFrom" inputmode="numeric" autocomplete="off" placeholder="۱۴۰۵/۰۱/۰۱" aria-label="از تاریخ شمسی">
+                        </div>
+                        <div class="date-filter-item">
+                            <label for="businessDateTo">تا تاریخ ثبت</label>
+                            <input class="control" type="text" id="businessDateTo" inputmode="numeric" autocomplete="off" placeholder="۱۴۰۵/۱۲/۲۹" aria-label="تا تاریخ شمسی">
+                        </div>
+                        <button class="btn btn-light" id="clearBusinessDates" type="button">پاک‌کردن تاریخ</button>
                         <button class="btn btn-light" id="exportBtn">⇩ خروجی Excel</button>
                     </div>
                 </div>
@@ -1249,11 +1278,12 @@
                                 <th>شماره تماس</th>
                                 <th>وب‌سایت</th>
                                 <th>محدوده</th>
+                                <th>تاریخ ثبت</th>
                             </tr>
                         </thead>
                         <tbody id="businessRows">
                             <tr>
-                                <td colspan="6" class="empty">در حال دریافت اطلاعات...</td>
+                                <td colspan="7" class="empty">در حال دریافت اطلاعات...</td>
                             </tr>
                         </tbody>
                     </table>
@@ -1280,7 +1310,7 @@
                 export: '/api/businesses/export.xlsx',
                 batches: '/api/search-jobs/batches'
             };
-            const state = { businesses: [], jobs: [], page: 1, pageSize: 10, search: '', category: '', city: 'all', lastUpdate: null, busy: false, jobsPage: 1, jobsPages: 1, jobsTotal: 0, batches: [], activeBatchId: null };
+            const state = { businesses: [], jobs: [], page: 1, pageSize: 10, search: '', category: '', dateFrom: '', dateTo: '', city: 'all', lastUpdate: null, busy: false, jobsPage: 1, jobsPages: 1, jobsTotal: 0, batches: [], activeBatchId: null };
             const logState = { source: null, paused: false, lines: [], maxLines: 500 };
             const $ = id => document.getElementById(id);
 
@@ -1367,7 +1397,7 @@
                     website: pick(b, ['website', 'site', 'url'], ''),
                     sourceUrl: pick(b, ['sourceUrl', 'googleMapsUrl', 'mapsUrl'], ''),
                     verificationStatus: pick(b, ['verificationStatus', 'status'], 'pending'),
-                    createdAt: pick(b, ['createdAt', 'updatedAt'], '')
+                    createdAt: pick(b, ['createdAt'], '')
                 };
             }
             function normalizeJob(j) {
@@ -1383,6 +1413,66 @@
                     error: pick(j, ['errorMessage', 'error'], '')
                 };
             }
+            const persianCalendarParts = new Intl.DateTimeFormat('en-US-u-ca-persian-nu-latn', {
+                year: 'numeric', month: 'numeric', day: 'numeric', timeZone: 'UTC'
+            });
+
+            function normalizeDateDigits(value) {
+                return String(value || '')
+                    .replace(/[۰-۹]/g, digit => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(digit)))
+                    .replace(/[٠-٩]/g, digit => String('٠١٢٣٤٥٦٧٨٩'.indexOf(digit)))
+                    .trim();
+            }
+
+            function getPersianDateParts(date) {
+                const parts = persianCalendarParts.formatToParts(date);
+                return {
+                    year: Number(parts.find(part => part.type === 'year')?.value),
+                    month: Number(parts.find(part => part.type === 'month')?.value),
+                    day: Number(parts.find(part => part.type === 'day')?.value)
+                };
+            }
+
+            // ورودی تاریخ شمسی را به تاریخ میلادی ISO تبدیل می‌کند تا فیلتر دیتابیس دقیق بماند.
+            function jalaliToGregorianIso(value) {
+                if (!value) return '';
+                const normalized = normalizeDateDigits(value).replace(/[.\-]/g, '/');
+                const match = normalized.match(/^(\d{4})\/(\d{1,2})\/(\d{1,2})$/);
+                if (!match) return null;
+
+                const jy = Number(match[1]);
+                const jm = Number(match[2]);
+                const jd = Number(match[3]);
+                if (jy < 1200 || jy > 1600 || jm < 1 || jm > 12 || jd < 1 || jd > 31) return null;
+
+                // آغاز سال شمسی در بازه ۱۹ تا ۲۲ مارس قرار می‌گیرد.
+                let newYear = null;
+                for (let day = 19; day <= 22; day++) {
+                    const candidate = new Date(Date.UTC(jy + 621, 2, day));
+                    const parts = getPersianDateParts(candidate);
+                    if (parts.year === jy && parts.month === 1 && parts.day === 1) {
+                        newYear = candidate;
+                        break;
+                    }
+                }
+                if (!newYear) return null;
+
+                const daysBeforeMonth = jm <= 6 ? (jm - 1) * 31 : 186 + (jm - 7) * 30;
+                const result = new Date(newYear.getTime() + (daysBeforeMonth + jd - 1) * 86400000);
+                const check = getPersianDateParts(result);
+                if (check.year !== jy || check.month !== jm || check.day !== jd) return null;
+                return result.toISOString().slice(0, 10);
+            }
+
+            function gregorianIsoToJalali(value) {
+                if (!value) return '';
+                const date = new Date(value);
+                if (Number.isNaN(date.getTime())) return 'نامشخص';
+                return new Intl.DateTimeFormat('fa-IR-u-ca-persian', {
+                    year: 'numeric', month: '2-digit', day: '2-digit', timeZone: 'Asia/Tehran'
+                }).format(date);
+            }
+
             function dateText(value) {
                 if (!value) return 'زمان نامشخص';
                 const d = new Date(value);
@@ -1438,9 +1528,20 @@
             }
             function filteredBusinesses() {
                 const q = state.search.toLocaleLowerCase('fa');
+                const fromTime = state.dateFrom ? Date.parse(`${state.dateFrom}T00:00:00.000Z`) : null;
+                const toTimeExclusive = state.dateTo ? Date.parse(`${state.dateTo}T00:00:00.000Z`) + 86400000 : null;
+
                 return state.businesses.filter(b => {
                     const text = [b.name, b.category, b.city, b.address, b.phone, b.website].join(' ').toLocaleLowerCase('fa');
-                    return (!q || text.includes(q)) && (!state.category || b.category === state.category);
+                    const searchMatches = !q || text.includes(q);
+                    const categoryMatches = !state.category || b.category === state.category;
+                    const createdAt = b.createdAt ? new Date(b.createdAt).getTime() : NaN;
+                    const dateMatches = (!state.dateFrom && !state.dateTo) ||
+                        (Number.isFinite(createdAt) &&
+                            (fromTime === null || createdAt >= fromTime) &&
+                            (toTimeExclusive === null || createdAt < toTimeExclusive));
+
+                    return searchMatches && categoryMatches && dateMatches;
                 });
             }
             function renderBusinesses() {
@@ -1448,12 +1549,13 @@
                 state.page = Math.min(state.page, totalPages);
                 const start = (state.page - 1) * state.pageSize; const visible = filtered.slice(start, start + state.pageSize);
                 const tbody = $('businessRows');
-                if (!visible.length) tbody.innerHTML = '<tr><td colspan="6" class="empty">موردی مطابق جست‌وجوی شما پیدا نشد.</td></tr>';
+                if (!visible.length) tbody.innerHTML = '<tr><td colspan="7" class="empty">موردی مطابق جست‌وجوی شما پیدا نشد.</td></tr>';
                 else tbody.innerHTML = visible.map(b => {
                     const website = hasValue(b.website) ? `<a href="${safeUrl(b.website)}" target="_blank" rel="noopener noreferrer">مشاهده سایت ↗</a>` : '<span style="color:#a0a9b8">ثبت نشده</span>';
                     const phone = hasValue(b.phone) ? esc(b.phone) : '<span style="color:#a0a9b8">ثبت نشده</span>';
                     const address = hasValue(b.address) ? esc(b.address) : '<span style="color:#a0a9b8">ثبت نشده</span>';
-                    return `<tr><td><div class="business-name">${esc(b.name)}</div>${b.sourceUrl ? '<span class="subtext"><a href="' + safeUrl(b.sourceUrl) + '" target="_blank" rel="noopener noreferrer">مشاهده در نقشه ↗</a></span>' : ''}</td><td>${esc(b.category)}</td><td style="max-width:260px">${address}</td><td class="contact-cell">${phone}</td><td>${website}</td><td>${esc(b.city || '—')}</td></tr>`;
+                    const registeredDate = b.createdAt ? gregorianIsoToJalali(b.createdAt) : 'ثبت نشده';
+                    return `<tr><td><div class="business-name">${esc(b.name)}</div>${b.sourceUrl ? '<span class="subtext"><a href="' + safeUrl(b.sourceUrl) + '" target="_blank" rel="noopener noreferrer">مشاهده در نقشه ↗</a></span>' : ''}</td><td>${esc(b.category)}</td><td style="max-width:260px">${address}</td><td class="contact-cell">${phone}</td><td>${website}</td><td>${esc(b.city || '—')}</td><td>${esc(registeredDate)}</td></tr>`;
                 }).join('');
                 $('tableSummary').textContent = `نمایش ${fmt(visible.length ? start + 1 : 0)} تا ${fmt(start + visible.length)} از ${fmt(filtered.length)} رکورد`;
                 const pagination = $('pagination'); pagination.innerHTML = '';
@@ -1596,6 +1698,45 @@
             $('jobsRefresh').addEventListener('click', () => refreshAll(true));
             $('businessSearch').addEventListener('input', e => { state.search = e.target.value; state.page = 1; renderBusinesses(); });
             $('categoryFilter').addEventListener('change', e => { state.category = e.target.value; state.page = 1; renderBusinesses(); });
+
+            function updateBusinessDateFilter() {
+                const fromInput = $('businessDateFrom').value;
+                const toInput = $('businessDateTo').value;
+                const from = jalaliToGregorianIso(fromInput);
+                const to = jalaliToGregorianIso(toInput);
+
+                if ((fromInput && !from) || (toInput && !to)) {
+                    showToast('تاریخ را به‌صورت شمسی و با قالب سال/ماه/روز وارد کن؛ مثال: ۱۴۰۵/۰۱/۱۵', true);
+                    $('businessDateFrom').value = state.dateFrom ? gregorianIsoToJalali(state.dateFrom) : '';
+                    $('businessDateTo').value = state.dateTo ? gregorianIsoToJalali(state.dateTo) : '';
+                    return;
+                }
+                if (from && to && from > to) {
+                    showToast('تاریخ شروع نمی‌تواند بعد از تاریخ پایان باشد.', true);
+                    $('businessDateFrom').value = state.dateFrom ? gregorianIsoToJalali(state.dateFrom) : '';
+                    $('businessDateTo').value = state.dateTo ? gregorianIsoToJalali(state.dateTo) : '';
+                    return;
+                }
+
+                state.dateFrom = from;
+                state.dateTo = to;
+                state.page = 1;
+                renderBusinesses();
+            }
+
+            $('businessDateFrom').addEventListener('change', updateBusinessDateFilter);
+            $('businessDateTo').addEventListener('change', updateBusinessDateFilter);
+            $('businessDateFrom').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); updateBusinessDateFilter(); } });
+            $('businessDateTo').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); updateBusinessDateFilter(); } });
+            $('clearBusinessDates').addEventListener('click', () => {
+                state.dateFrom = '';
+                state.dateTo = '';
+                $('businessDateFrom').value = '';
+                $('businessDateTo').value = '';
+                state.page = 1;
+                renderBusinesses();
+                showToast('فیلتر تاریخ پاک شد.');
+            });
             $('jobsList').addEventListener('click', e => {
                 const btn = e.target.closest('.region-export');
                 if (!btn) return;
@@ -1609,6 +1750,8 @@
             $('exportBtn').addEventListener('click', () => {
                 const params = new URLSearchParams({ city: 'all', scope: 'global' });
                 if (state.category) params.set('category', state.category);
+                if (state.dateFrom) params.set('fromDate', state.dateFrom);
+                if (state.dateTo) params.set('toDate', state.dateTo);
                 location.href = `${API.export}?${params.toString()}`;
             });
             $('searchForm').addEventListener('submit', async e => {

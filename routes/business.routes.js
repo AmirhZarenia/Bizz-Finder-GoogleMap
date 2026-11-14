@@ -21,11 +21,43 @@ function buildFilter(query, defaultCity = true) {
     return filter;
 }
 
+function parseDateOnly(value) {
+    if (!value) return null;
+    const raw = String(value);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(raw)) return undefined;
+
+    const date = new Date(`${raw}T00:00:00.000Z`);
+    if (Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== raw) return undefined;
+    return date;
+}
+
+function applyCreatedAtFilter(filter, query) {
+    const fromRaw = query.fromDate;
+    const toRaw = query.toDate;
+    const fromDate = parseDateOnly(fromRaw);
+    const toDate = parseDateOnly(toRaw);
+
+    if (fromRaw && !fromDate) return 'تاریخ شروع نامعتبر است.';
+    if (toRaw && !toDate) return 'تاریخ پایان نامعتبر است.';
+    if (fromDate && toDate && fromDate.getTime() > toDate.getTime()) {
+        return 'تاریخ شروع نمی‌تواند بعد از تاریخ پایان باشد.';
+    }
+
+    const dateRange = {};
+    if (fromDate) dateRange.$gte = fromDate;
+    if (toDate) dateRange.$lt = new Date(toDate.getTime() + 86400000);
+    if (Object.keys(dateRange).length) filter.createdAt = dateRange;
+
+    return null;
+}
+
 router.get('/', async (req, res, next) => {
     try {
         const page = Math.max(1, Number.parseInt(req.query.page, 10) || 1);
         const limit = Math.min(100, Math.max(1, Number.parseInt(req.query.limit, 10) || 20));
         const filter = buildFilter(req.query);
+        const dateError = applyCreatedAtFilter(filter, req.query);
+        if (dateError) return res.status(400).json({ success: false, message: dateError });
         const [items, total] = await Promise.all([
             Business.find(filter).sort({ createdAt: -1 }).skip((page - 1) * limit).limit(limit).lean(),
             Business.countDocuments(filter)
@@ -69,6 +101,8 @@ router.get('/export.xlsx', async (req, res, next) => {
             return res.status(400).json({ success: false, message: 'شناسه عملیات جست‌وجو نامعتبر است.' });
         }
         const filter = buildFilter(req.query);
+        const dateError = applyCreatedAtFilter(filter, req.query);
+        if (dateError) return res.status(400).json({ success: false, message: dateError });
         const businesses = await Business.find(filter).sort({ name: 1 }).lean();
         const exportRows = req.query.jobId
             ? businesses.map(business => {
