@@ -596,7 +596,10 @@
             direction: ltr;
             text-align: center;
         }
-        .date-filter-item input::placeholder { color: #a0a9b8; }
+
+        .date-filter-item input::placeholder {
+            color: #a0a9b8;
+        }
 
         .table-wrap {
             width: 100%;
@@ -977,6 +980,114 @@
                 grid-template-columns: 1fr
             }
         }
+
+        .schedule-toggle {
+            display: flex;
+            align-items: flex-start;
+            gap: 11px;
+            padding: 15px;
+            border: 1px solid var(--line);
+            border-radius: 13px;
+            background: #fbfcff;
+        }
+
+        .schedule-toggle input,
+        .schedule-day input {
+            width: 17px;
+            height: 17px;
+            accent-color: var(--primary);
+            flex: 0 0 auto;
+            margin: 2px 0 0;
+        }
+
+        .schedule-toggle strong {
+            display: block;
+            font-size: 13px;
+        }
+
+        .schedule-toggle small {
+            display: block;
+            color: var(--muted);
+            font-size: 11px;
+            line-height: 1.8;
+            margin-top: 4px;
+        }
+
+        .schedule-days {
+            display: grid;
+            grid-template-columns: repeat(7, minmax(0, 1fr));
+            gap: 8px;
+            margin-top: 12px;
+        }
+
+        .schedule-day {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 7px;
+            min-height: 43px;
+            padding: 8px;
+            border: 1px solid var(--line);
+            border-radius: 10px;
+            background: #fbfcfe;
+            color: #59657b;
+            font-size: 11px;
+            font-weight: 600;
+            cursor: pointer;
+        }
+
+        .schedule-day:has(input:checked) {
+            border-color: #cbd1ff;
+            background: var(--blue-soft);
+            color: var(--primary-dark);
+        }
+
+        .schedule-state-box {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            flex-wrap: wrap;
+            margin-top: 18px;
+            padding: 14px 15px;
+            border: 1px solid var(--line);
+            border-radius: 13px;
+            background: #fbfcff;
+        }
+
+        .schedule-state-box p {
+            color: var(--muted);
+            font-size: 11px;
+            line-height: 1.9;
+            margin: 5px 0 0;
+        }
+
+        .schedule-actions {
+            display: flex;
+            gap: 9px;
+            flex-wrap: wrap;
+            margin-top: 17px;
+        }
+
+        @media(max-width: 900px) {
+            .schedule-days {
+                grid-template-columns: repeat(4, minmax(0, 1fr));
+            }
+        }
+
+        @media(max-width: 520px) {
+            .schedule-days {
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+            }
+
+            .schedule-actions {
+                flex-direction: column;
+            }
+
+            .schedule-actions .btn {
+                width: 100%;
+            }
+        }
     </style>
 </head>
 
@@ -1154,8 +1265,10 @@
                             <div class="batch-meta" id="activeBatchSummary">هنوز فایل اکسل بارگذاری نشده است.</div>
                             <div class="batch-progress"><span id="activeBatchProgress"></span></div>
                             <div class="batch-actions">
-                                <button class="btn btn-light" type="button" id="pauseBatchBtn" disabled>توقف فوری</button>
-                                <button class="btn btn-light" type="button" id="discardBatchBtn" disabled>کنار گذاشتن صف</button>
+                                <button class="btn btn-light" type="button" id="pauseBatchBtn" disabled>توقف
+                                    فوری</button>
+                                <button class="btn btn-light" type="button" id="discardBatchBtn" disabled>کنار گذاشتن
+                                    صف</button>
                                 <button class="btn btn-light" type="button" id="resumeBatchBtn" disabled>ادامه
                                     صف</button>
                                 <button class="btn btn-light" type="button" id="refreshBatchBtn">بروزرسانی
@@ -1168,6 +1281,79 @@
                                 class="batch-meta" id="batchHistorySummary"></span></div>
                         <div id="batchHistory" class="batch-meta">در حال دریافت...</div>
                     </div>
+                </div>
+            </section>
+
+
+            <section class="panel" id="search-schedule" style="margin:20px 0">
+                <div class="panel-head">
+                    <div>
+                        <h2 class="panel-title">زمان‌بندی اجرای جست‌وجوها</h2>
+                        <p class="panel-desc">روزها و ساعت‌هایی را مشخص کن که جست‌وجوهای جدید اجازه شروع دارند.</p>
+                    </div>
+                    <span class="tag tag-warn" id="scheduleStatus">در حال دریافت...</span>
+                </div>
+
+                <div class="panel-body">
+                    <form id="scheduleForm">
+                        <label class="schedule-toggle" for="scheduleEnabled">
+                            <input type="checkbox" id="scheduleEnabled">
+                            <span>
+                                <strong>فعال‌سازی محدودیت زمان‌بندی</strong>
+                                <small>اگر این گزینه خاموش باشد، جست‌وجوها مانند قبل بدون محدودیت زمانی اجرا
+                                    می‌شوند.</small>
+                            </span>
+                        </label>
+
+                        <div class="form-grid" style="margin-top:16px">
+                            <div class="field">
+                                <label for="scheduleStartTime">ساعت شروع فعالیت</label>
+                                <input class="control" type="time" id="scheduleStartTime" value="09:00" required>
+                            </div>
+                            <div class="field">
+                                <label for="scheduleEndTime">ساعت پایان فعالیت</label>
+                                <input class="control" type="time" id="scheduleEndTime" value="18:00" required>
+                            </div>
+                        </div>
+
+                        <div style="margin-top:18px">
+                            <div class="activity-name">روزهای مجاز اجرای جست‌وجو</div>
+                            <div class="schedule-days">
+                                <label class="schedule-day"><input type="checkbox" name="scheduleDay" value="6" checked>
+                                    شنبه</label>
+                                <label class="schedule-day"><input type="checkbox" name="scheduleDay" value="0" checked>
+                                    یکشنبه</label>
+                                <label class="schedule-day"><input type="checkbox" name="scheduleDay" value="1" checked>
+                                    دوشنبه</label>
+                                <label class="schedule-day"><input type="checkbox" name="scheduleDay" value="2" checked>
+                                    سه‌شنبه</label>
+                                <label class="schedule-day"><input type="checkbox" name="scheduleDay" value="3" checked>
+                                    چهارشنبه</label>
+                                <label class="schedule-day"><input type="checkbox" name="scheduleDay" value="4" checked>
+                                    پنجشنبه</label>
+                                <label class="schedule-day"><input type="checkbox" name="scheduleDay" value="5" checked>
+                                    جمعه</label>
+                            </div>
+                        </div>
+
+                        <div class="schedule-state-box">
+                            <div>
+                                <div class="activity-name">وضعیت فعلی زمان‌بندی</div>
+                                <p id="scheduleDescription">در حال دریافت تنظیمات...</p>
+                            </div>
+                            <span class="tag tag-warn" id="scheduleTimezone">منطقه زمانی: تهران</span>
+                        </div>
+
+                        <div class="schedule-actions">
+                            <button class="btn btn-primary" type="submit" id="saveScheduleBtn">ذخیره تنظیمات
+                                زمان‌بندی</button>
+                            <button class="btn btn-light" type="button" id="refreshScheduleBtn">بروزرسانی وضعیت</button>
+                        </div>
+                        <p class="hint" style="margin-top:12px">
+                            زمان‌بندی بر اساس ساعت ایران (Asia/Tehran) محاسبه می‌شود. اگر ساعت کاری تمام شود،
+                            جست‌وجوی جاری قطع نمی‌شود و پس از پایان آن، عملیات بعدی تا بازه مجاز بعدی شروع نخواهد شد.
+                        </p>
+                    </form>
                 </div>
             </section>
 
@@ -1258,11 +1444,13 @@
                         </select>
                         <div class="date-filter-item">
                             <label for="businessDateFrom">از تاریخ ثبت</label>
-                            <input class="control" type="text" id="businessDateFrom" inputmode="numeric" autocomplete="off" placeholder="۱۴۰۵/۰۱/۰۱" aria-label="از تاریخ شمسی">
+                            <input class="control" type="text" id="businessDateFrom" inputmode="numeric"
+                                autocomplete="off" placeholder="۱۴۰۵/۰۱/۰۱" aria-label="از تاریخ شمسی">
                         </div>
                         <div class="date-filter-item">
                             <label for="businessDateTo">تا تاریخ ثبت</label>
-                            <input class="control" type="text" id="businessDateTo" inputmode="numeric" autocomplete="off" placeholder="۱۴۰۵/۱۲/۲۹" aria-label="تا تاریخ شمسی">
+                            <input class="control" type="text" id="businessDateTo" inputmode="numeric"
+                                autocomplete="off" placeholder="۱۴۰۵/۱۲/۲۹" aria-label="تا تاریخ شمسی">
                         </div>
                         <button class="btn btn-light" id="clearBusinessDates" type="button">پاک‌کردن تاریخ</button>
                         <button class="btn btn-light" id="exportBtn">⇩ خروجی Excel</button>
@@ -1308,7 +1496,8 @@
                 jobs: '/api/search-jobs',
                 search: '/api/search-jobs',
                 export: '/api/businesses/export.xlsx',
-                batches: '/api/search-jobs/batches'
+                batches: '/api/search-jobs/batches',
+                schedule: '/api/search-jobs/schedule'
             };
             const state = { businesses: [], jobs: [], page: 1, pageSize: 10, search: '', category: '', dateFrom: '', dateTo: '', city: 'all', lastUpdate: null, busy: false, jobsPage: 1, jobsPages: 1, jobsTotal: 0, batches: [], activeBatchId: null };
             const logState = { source: null, paused: false, lines: [], maxLines: 500 };
@@ -1647,6 +1836,120 @@
                 if (data?.batch) showActiveBatch(data.batch);
                 await fetchBatches();
             }
+
+            async function fetchSchedule() {
+                const data = await getJson(API.schedule);
+
+                if (!data.success || !data.settings) {
+                    throw new Error('تنظیمات زمان‌بندی از سرور دریافت نشد.');
+                }
+
+                const settings = data.settings;
+
+                $('scheduleEnabled').checked = Boolean(settings.enabled);
+                $('scheduleStartTime').value = settings.startTime || '09:00';
+                $('scheduleEndTime').value = settings.endTime || '18:00';
+
+                const selectedDays = (settings.daysOfWeek || []).map(Number);
+
+                document.querySelectorAll('input[name="scheduleDay"]').forEach(input => {
+                    input.checked = selectedDays.includes(Number(input.value));
+                });
+
+                renderScheduleStatus(settings, data.allowedNow);
+                return data;
+            }
+
+            // فقط وضعیت نمایشی را تازه می‌کند؛ ورودی‌های در حال ویرایش کاربر را بازنویسی نمی‌کند.
+            async function refreshScheduleStatus() {
+                const data = await getJson(API.schedule);
+                if (data.success && data.settings) {
+                    renderScheduleStatus(data.settings, data.allowedNow);
+                }
+                return data;
+            }
+
+            function renderScheduleStatus(settings, allowedNow) {
+                const badge = $('scheduleStatus');
+                const description = $('scheduleDescription');
+
+                if (!settings.enabled) {
+                    badge.className = 'tag tag-warn';
+                    badge.textContent = 'زمان‌بندی غیرفعال';
+                    description.textContent =
+                        'محدودیت زمانی فعال نیست؛ Worker می‌تواند در هر ساعت عملیات جدید را شروع کند.';
+                    return;
+                }
+
+                if (allowedNow) {
+                    badge.className = 'tag tag-ok';
+                    badge.textContent = 'در ساعت مجاز';
+                    description.textContent =
+                        `زمان‌بندی فعال است. بازه فعالیت امروز از ${settings.startTime} تا ${settings.endTime} است.`;
+                } else {
+                    badge.className = 'tag tag-error';
+                    badge.textContent = 'خارج از ساعت مجاز';
+                    description.textContent =
+                        `در حال حاضر عملیات جدید شروع نمی‌شود. بازه تعریف‌شده ${settings.startTime} تا ${settings.endTime} است.`;
+                }
+            }
+
+            $('scheduleForm').addEventListener('submit', async event => {
+                event.preventDefault();
+
+                const button = $('saveScheduleBtn');
+                const daysOfWeek = [
+                    ...document.querySelectorAll('input[name="scheduleDay"]:checked')
+                ].map(input => Number(input.value));
+
+                const payload = {
+                    enabled: $('scheduleEnabled').checked,
+                    startTime: $('scheduleStartTime').value,
+                    endTime: $('scheduleEndTime').value,
+                    daysOfWeek
+                };
+
+                if (!daysOfWeek.length) {
+                    showToast('حداقل یک روز از هفته را انتخاب کن.', true);
+                    return;
+                }
+
+                if (!payload.startTime || !payload.endTime || payload.startTime >= payload.endTime) {
+                    showToast('ساعت پایان باید بعد از ساعت شروع باشد.', true);
+                    return;
+                }
+
+                button.disabled = true;
+                button.textContent = 'در حال ذخیره...';
+
+                try {
+                    const data = await getJson(API.schedule, {
+                        method: 'PUT',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+
+                    renderScheduleStatus(data.settings, data.allowedNow);
+                    showToast(data.message || 'تنظیمات زمان‌بندی ذخیره شد.');
+
+                    await Promise.all([fetchJobs(), fetchBatches()]);
+                } catch (error) {
+                    showToast(error.message || 'ذخیره زمان‌بندی ناموفق بود.', true);
+                } finally {
+                    button.disabled = false;
+                    button.textContent = 'ذخیره تنظیمات زمان‌بندی';
+                }
+            });
+
+            $('refreshScheduleBtn').addEventListener('click', async () => {
+                try {
+                    await fetchSchedule();
+                    showToast('وضعیت زمان‌بندی بروزرسانی شد.');
+                } catch (error) {
+                    showToast(error.message || 'دریافت وضعیت زمان‌بندی ناموفق بود.', true);
+                }
+            });
+
             async function fetchStats() {
                 try {
                     const params = new URLSearchParams({ scope: 'global', city: 'all' });
@@ -1681,7 +1984,7 @@
                 }
             }
             async function refreshAll(showMessage = false) {
-                const results = await Promise.allSettled([fetchBusinesses(), fetchJobs(), fetchBatches(), checkHealth()]);
+                const results = await Promise.allSettled([fetchBusinesses(), fetchJobs(), fetchBatches(), checkHealth(), refreshScheduleStatus()]);
                 // بعد از بارگذاری رکوردها، آمار شهر فعلی را محاسبه می‌کنیم.
                 await fetchStats();
                 const fail = results.filter(r => r.status === 'rejected');
@@ -1845,6 +2148,11 @@
             document.querySelectorAll('.nav-item[href^="#"]').forEach(link => link.addEventListener('click', () => {
                 document.querySelectorAll('.nav-item').forEach(x => x.classList.remove('active')); link.classList.add('active');
             }));
+            fetchSchedule().catch(error => {
+                $('scheduleStatus').className = 'tag tag-error';
+                $('scheduleStatus').textContent = 'خطا در دریافت تنظیمات';
+                $('scheduleDescription').textContent = error.message || 'ارتباط با API زمان‌بندی برقرار نشد.';
+            });
             refreshAll();
             connectLiveLogs();
             setInterval(() => refreshAll(false), 5000);

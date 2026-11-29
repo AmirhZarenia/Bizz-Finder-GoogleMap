@@ -11,6 +11,11 @@ import {
     resumeSearchBatch,
     discardSearchBatch
 } from '../services/search-queue.service.js';
+import {
+    getSearchSchedule,
+    saveSearchSchedule,
+    isSearchScheduleAllowed
+} from '../services/search-scheduler.service.js';
 
 const router = Router();
 const upload = multer({
@@ -29,6 +34,44 @@ function cellValue(cell) {
     }
     return clean(cell.text || cell.value || '');
 }
+
+// دریافت تنظیمات زمان‌بندی
+router.get('/schedule', async (req, res, next) => {
+    try {
+        const settings = await getSearchSchedule();
+        const allowedNow = await isSearchScheduleAllowed();
+
+        res.json({
+            success: true,
+            settings,
+            allowedNow
+        });
+    } catch (error) {
+        next(error);
+    }
+});
+
+// ذخیره تنظیمات زمان‌بندی
+router.put('/schedule', async (req, res, next) => {
+    try {
+        const settings = await saveSearchSchedule(req.body || {});
+        const allowedNow = await isSearchScheduleAllowed();
+
+        res.json({
+            success: true,
+            message: settings.enabled
+                ? 'تنظیمات زمان‌بندی ذخیره و فعال شد.'
+                : 'زمان‌بندی غیرفعال شد.',
+            settings,
+            allowedNow
+        });
+    } catch (error) {
+        res.status(400).json({
+            success: false,
+            message: error?.message || 'ذخیره تنظیمات زمان‌بندی ناموفق بود.'
+        });
+    }
+});
 
 router.get('/', async (req, res, next) => {
     try {

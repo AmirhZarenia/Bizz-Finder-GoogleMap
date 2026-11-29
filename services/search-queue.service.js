@@ -5,6 +5,8 @@ import Business from '../models/Business.js';
 import { searchBusinesses } from './source.service.js';
 import { restartGoogleMaps, closeReviewBrowser } from './browser.service.js';
 import { publishLog } from '../utils/live-logs.js';
+import { isSearchScheduleAllowed } from './search-scheduler.service.js';
+
 
 const MAX_CAPTCHA_RESTARTS = 2;
 let workerRunning = false;
@@ -227,6 +229,33 @@ async function executeJob(job, signal) {
             });
             return 'completed';
         } catch (error) {
+            if (signal?.reason === 'schedule') {
+                job.status = 'pending';
+                job.completedAt = undefined;
+                job.errorMessage = 'پایان ساعت مجاز؛ ادامه جست‌وجو به بازه بعدی موکول شد.';
+                job.totalFound = Math.max(Number(job.totalFound) || 0, discoveredUrls.size);
+                job.totalSaved = Math.max(Number(job.totalSaved) || 0, savedUrls.size);
+                await job.save();
+
+                if (job.batchId) {
+                    await SearchBatch.findByIdAndUpdate(job.batchId, {
+                        $set: {
+                            status: 'pending',
+                            currentJobId: null,
+                            errorMessage: '',
+                            pauseRequested: false
+                        }
+                    });
+                }
+
+                publishLog('warn', 'جست‌وجو به دلیل پایان ساعت کاری متوقف شد؛ پیشرفت ذخیره شد و در بازه بعدی ادامه پیدا می‌کند.', {
+                    jobId: String(job._id),
+                    batchId: job.batchId ? String(job.batchId) : null
+                });
+
+                return 'scheduled';
+            }
+
             if (signal?.aborted || error?.name === 'AbortError') {
                 const kind = cancellationKind(signal);
                 const archived = kind === 'discard' || (job.batchId && await SearchBatch.exists({ _id: job.batchId, status: 'archived' }));
@@ -280,58 +309,143 @@ async function findNextRunnableJob() {
 
 async function workerLoop() {
     if (workerRunning) return;
+
     workerRunning = true;
+
     try {
         while (true) {
+            // خارج از بازه مجاز، عملیات جدیدی شروع نمی‌شود.
+            if (!(await isSearchScheduleAllowed())) {
+                publishLog(
+                    'info',
+                    'اجرای عملیات جدید به دلیل خارج بودن از ساعت مجاز متوقف شد.'
+                );
+                break;
+            }
+
             const candidates = await findNextRunnableJob();
             const candidate = candidates[0];
+
             if (!candidate) break;
 
             const job = await SearchJob.findById(candidate._id);
+
             if (!job || job.status !== 'pending') continue;
 
             if (job.batchId) {
                 const batch = await SearchBatch.findById(job.batchId).lean();
-                if (!batch || batch.status === 'archived' || batch.pauseRequested || !['pending', 'running'].includes(batch.status)) continue;
+
+                if (
+                    !batch ||
+                    batch.status === 'archived' ||
+                    batch.pauseRequested ||
+                    !['pending', 'running'].includes(batch.status)
+                ) {
+                    continue;
+                }
+            }
+
+            // پیش از تغییر وضعیت جاب، زمان‌بندی دوباره بررسی می‌شود.
+            if (!(await isSearchScheduleAllowed())) {
+                publishLog(
+                    'info',
+                    'شروع عملیات جدید به بازه مجاز بعدی موکول شد.'
+                );
+                break;
             }
 
             const controller = new AbortController();
+
             let finish;
-            const done = new Promise(resolve => { finish = resolve; });
-            const key = job.batchId ? String(job.batchId) : `job:${job._id}`;
-            const execution = { controller, jobId: String(job._id), done };
+
+            const done = new Promise(resolve => {
+                finish = resolve;
+            });
+
+            const key = job.batchId
+                ? String(job.batchId)
+                : `job:${job._id}`;
+
+            const execution = {
+                controller,
+                jobId: String(job._id),
+                done
+            };
+
             activeExecutions.set(key, execution);
 
             let result;
+
             try {
                 result = await executeJob(job, controller.signal);
             } finally {
                 finish();
-                if (activeExecutions.get(key) === execution) activeExecutions.delete(key);
+
+                if (activeExecutions.get(key) === execution) {
+                    activeExecutions.delete(key);
+                }
+            }
+
+            if (result === 'scheduled') {
+                if (job.batchId) {
+                    await refreshBatchCounters(job.batchId);
+                }
+
+                break;
             }
 
             if (job.batchId) {
                 const batch = await refreshBatchCounters(job.batchId);
-                if (result === 'paused' || result === 'discarded') break;
+
+                if (result === 'paused' || result === 'discarded') {
+                    break;
+                }
+
                 // شکست یک جست‌وجو نباید بقیه جست‌وجوهای همان صف را متوقف کند.
-                if (batch?.pauseRequested || batch?.status === 'archived') break;
+                if (batch?.pauseRequested || batch?.status === 'archived') {
+                    break;
+                }
             }
+
+            // دور بعدی حلقه دوباره ساعت مجاز را بررسی می‌کند.
         }
     } catch (error) {
-        publishLog('error', `خطای Worker صف: ${error?.message || error}`);
+        publishLog(
+            'error',
+            `خطای Worker صف: ${error?.message || error}`
+        );
     } finally {
         workerRunning = false;
-        // اگر بین آخرین بررسی و خاموش شدن Worker، کاری به صف اضافه شده باشد.
-        const runnableBatchIds = await SearchBatch.find({
-            status: { $in: ['pending', 'running'] },
-            pauseRequested: false,
-            archivedAt: null
-        }).distinct('_id');
-        const pendingJobs = await SearchJob.exists({
-            status: 'pending',
-            $or: [{ batchId: null }, { batchId: { $in: runnableBatchIds } }]
-        });
-        if (pendingJobs) wakeSearchQueue();
+
+        // جلوگیری از بیدار شدن پی‌درپی Worker خارج از ساعت کاری
+        try {
+            const scheduleAllowed = await isSearchScheduleAllowed();
+
+            if (!scheduleAllowed) return;
+
+            const runnableBatchIds = await SearchBatch.find({
+                status: { $in: ['pending', 'running'] },
+                pauseRequested: false,
+                archivedAt: null
+            }).distinct('_id');
+
+            const pendingJobs = await SearchJob.exists({
+                status: 'pending',
+                $or: [
+                    { batchId: null },
+                    { batchId: { $in: runnableBatchIds } }
+                ]
+            });
+
+            if (pendingJobs) {
+                wakeSearchQueue();
+            }
+        } catch (error) {
+            publishLog(
+                'error',
+                `بررسی صف پس از پایان Worker ناموفق بود: ${error?.message || error}`
+            );
+        }
     }
 }
 
@@ -449,4 +563,24 @@ export async function resumeSearchBatch(batchId) {
     await refreshBatchCounters(batchId);
     wakeSearchQueue();
     return SearchBatch.findById(batchId).lean();
+}
+
+
+export async function pauseSearchQueueForSchedule() {
+    const executions = [...activeExecutions.values()];
+
+    // ابتدا همه عملیات جاری را با علت توقف زمان‌بندی لغو می‌کنیم.
+    for (const execution of executions) {
+        execution.controller.abort('schedule');
+    }
+
+    // سپس مرورگر را کاملاً می‌بندیم.
+    await closeReviewBrowser().catch(error => {
+        publishLog('error', `بستن Chrome در پایان ساعت کاری ناموفق بود: ${error?.message || error}`);
+    });
+
+    // صبر می‌کنیم تا وضعیت Jobها در دیتابیس ذخیره شود.
+    await Promise.all(executions.map(execution => execution.done));
+
+    publishLog('success', 'Chrome بسته شد؛ صف برای شروع بازه مجاز بعدی آماده است.');
 }
