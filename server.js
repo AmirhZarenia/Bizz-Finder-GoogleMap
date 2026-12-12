@@ -11,6 +11,7 @@ import searchRoutes from './routes/search.routes.js';
 
 import {
     recoverSearchQueue,
+    resumeLatestIncompleteBatch,
     wakeSearchQueue,
     pauseSearchQueueForSchedule
 } from './services/search-queue.service.js';
@@ -136,13 +137,17 @@ async function startServer() {
 
         publishLog('success', 'اتصال به MongoDB برقرار شد.');
 
+        // ابتدا وضعیت صف از دیتابیس بازیابی می‌شود.
         await recoverSearchQueue();
 
-        // زمان‌بندی بعد از اتصال دیتابیس و بازیابی صف راه‌اندازی می‌شود.
+        // سپس آخرین دسته ناتمام به‌صورت خودکار اجرا می‌شود.
+        await resumeLatestIncompleteBatch();
+
+        // زمان‌بندی بعد از بازیابی صف راه‌اندازی می‌شود.
         startSearchScheduler(
             wakeSearchQueue,
             pauseSearchQueueForSchedule
-        );;
+        );
 
         app.listen(PORT, '127.0.0.1', () => {
             publishLog(

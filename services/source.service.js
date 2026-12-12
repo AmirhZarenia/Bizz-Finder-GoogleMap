@@ -227,7 +227,13 @@ async function extractBusinessDetails(item, getPage, setPage, searchUrl, signal)
     return { success: false, blocked: false, error: 'استخراج جزئیات پس از تلاش مجدد ناموفق بود.' };
 }
 
-export async function searchBusinesses({ city, category, onBusiness, signal }) {
+export async function searchBusinesses({
+    city,
+    category,
+    onBusiness,
+    signal,
+    resetCheckpoint = false
+}) {
     throwIfAborted(signal);
     if (!city || !String(city).trim()) {
         throw new Error('محدوده جست‌وجو را مشخص کن.');
@@ -243,6 +249,13 @@ export async function searchBusinesses({ city, category, onBusiness, signal }) {
     let page = search.page;
     const { query, url } = search;
     const checkpointPath = checkpointPathFor(query);
+
+    // در صورت قطع ناگهانی برق یا سرور، جست‌وجوی نیمه‌تمام از ابتدا آغاز می‌شود.
+    if (resetCheckpoint) {
+        await removeCheckpoint(checkpointPath);
+        console.log(`[GoogleMaps] checkpoint جست‌وجوی ${query} پاک شد؛ جست‌وجو از ابتدا آغاز می‌شود.`);
+    }
+
     const savedCheckpoint = await readCheckpoint(checkpointPath);
     const businesses = new Map(
         (Array.isArray(savedCheckpoint?.businesses) ? savedCheckpoint.businesses : [])

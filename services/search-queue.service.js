@@ -13,6 +13,13 @@ let workerRunning = false;
 let workerScheduled = false;
 const activeExecutions = new Map();
 
+
+// این علامت مشخص می‌کند Job در اثر خاموشی ناگهانی باید از ابتدا اجرا شود.
+const RESTART_FROM_BEGINNING_MARKER = '__RESTART_FROM_BEGINNING__';
+
+// در اجرای خودکار، Worker فقط اجازه اجرای همین دسته را دارد.
+let workerBatchFilter = null;
+
 const clean = value => String(value ?? '').replace(/\s+/g, ' ').trim();
 
 function normalizeUrl(value) {
@@ -144,11 +151,24 @@ async function executeJob(job, signal) {
     }
 
     job.status = 'running';
+    const restartFromBeginning =
+        job.errorMessage === RESTART_FROM_BEGINNING_MARKER;
     job.startedAt = new Date();
     job.completedAt = undefined;
     job.errorMessage = '';
-    job.totalFound = Number(job.totalFound) || 0;
-    job.totalSaved = Number(job.totalSaved) || 0;
+    job.totalFound = restartFromBeginning
+        ? 0
+        : Number(job.totalFound) || 0;
+
+    job.totalSaved = restartFromBeginning
+        ? 0
+        : Number(job.totalSaved) || 0;
+
+    if (restartFromBeginning) {
+        job.retryCount = 0;
+    }
+
+    job.errorMessage = '';
     await job.save();
 
     if (job.batchId) {
@@ -169,6 +189,10 @@ async function executeJob(job, signal) {
                 city: job.city,
                 category: job.category,
                 signal,
+
+                // فقط تلاش اول جست‌وجوی بازیابی‌شده از ابتدا شروع می‌شود.
+                resetCheckpoint: restartFromBeginning && attempt === 0,
+
                 onBusiness: async item => {
                     throwIfAborted(signal);
                     const url = normalizeUrl(item?.sourceUrl);
@@ -291,7 +315,18 @@ async function executeJob(job, signal) {
     return 'paused';
 }
 
-async function findNextRunnableJob() {
+async function findNextRunnableJob(batchId = null) {
+    // در اجرای خودکار، فقط جست‌وجوهای دسته انتخاب‌شده مجاز هستند.
+    if (batchId) {
+        return SearchJob.find({
+            batchId,
+            status: 'pending'
+        })
+            .sort({ createdAt: 1, sequence: 1 })
+            .limit(1)
+            .lean();
+    }
+
     const runnableBatchIds = await SearchBatch.find({
         status: { $in: ['pending', 'running'] },
         pauseRequested: false,
@@ -304,13 +339,20 @@ async function findNextRunnableJob() {
             { batchId: null },
             { batchId: { $in: runnableBatchIds } }
         ]
-    }).sort({ createdAt: 1, sequence: 1 }).limit(1).lean();
+    })
+        .sort({ createdAt: 1, sequence: 1 })
+        .limit(1)
+        .lean();
 }
 
 async function workerLoop() {
     if (workerRunning) return;
 
     workerRunning = true;
+
+    // اگر اجرای خودکار برای یک دسته خاص باشد،
+    // همین محدودیت تا پایان اجرای آن حفظ می‌شود.
+    const targetBatchId = workerBatchFilter;
 
     try {
         while (true) {
@@ -323,7 +365,7 @@ async function workerLoop() {
                 break;
             }
 
-            const candidates = await findNextRunnableJob();
+            const candidates = await findNextRunnableJob(targetBatchId);
             const candidate = candidates[0];
 
             if (!candidate) break;
@@ -417,12 +459,31 @@ async function workerLoop() {
     } finally {
         workerRunning = false;
 
-        // جلوگیری از بیدار شدن پی‌درپی Worker خارج از ساعت کاری
         try {
             const scheduleAllowed = await isSearchScheduleAllowed();
 
             if (!scheduleAllowed) return;
 
+            // اگر Worker برای یک دسته خاص اجرا شده،
+            // فقط همان دسته را بررسی می‌کنیم.
+            if (targetBatchId) {
+                const pendingJobs = await SearchJob.exists({
+                    batchId: targetBatchId,
+                    status: 'pending'
+                });
+
+                if (pendingJobs) {
+                    wakeSearchQueue(targetBatchId);
+                } else {
+                    if (workerBatchFilter === targetBatchId) {
+                        workerBatchFilter = null;
+                    }
+                }
+
+                return;
+            }
+
+            // رفتار عادی صف برای اجرای دستی
             const runnableBatchIds = await SearchBatch.find({
                 status: { $in: ['pending', 'running'] },
                 pauseRequested: false,
@@ -449,48 +510,177 @@ async function workerLoop() {
     }
 }
 
-export function wakeSearchQueue() {
+export function wakeSearchQueue(batchId = null) {
+    if (batchId) {
+        workerBatchFilter = String(batchId);
+    }
+
     if (workerRunning || workerScheduled) return;
+
     workerScheduled = true;
+
     setImmediate(() => {
         workerScheduled = false;
-        workerLoop().catch(error => publishLog('error', `Worker: ${error?.message || error}`));
+
+        workerLoop().catch(error => {
+            publishLog(
+                'error',
+                `Worker: ${error?.message || error}`
+            );
+        });
     });
 }
 
 export async function recoverSearchQueue() {
-    const archivedBatches = await SearchBatch.find({ status: 'archived' }).distinct('_id');
+    const archivedBatches = await SearchBatch.find({
+        status: 'archived'
+    }).distinct('_id');
+
+    const pausedBatches = await SearchBatch.find({
+        status: 'paused'
+    }).distinct('_id');
+
+    // دسته‌های آرشیوشده نباید دوباره اجرا شوند.
     if (archivedBatches.length) {
         await SearchJob.updateMany(
-            { batchId: { $in: archivedBatches }, status: { $in: ['pending', 'running', 'paused', 'failed'] } },
-            { $set: { status: 'discarded', completedAt: new Date(), errorMessage: 'صف کنار گذاشته شده است.' } }
+            {
+                batchId: { $in: archivedBatches },
+                status: { $in: ['pending', 'running', 'paused', 'failed'] }
+            },
+            {
+                $set: {
+                    status: 'discarded',
+                    completedAt: new Date(),
+                    errorMessage: 'صف کنار گذاشته شده است.'
+                }
+            }
         );
     }
 
-    const pausedBatches = await SearchBatch.find({ status: 'paused' }).distinct('_id');
+    // اگر کاربر قبلاً صف را دستی متوقف کرده باشد،
+    // آن صف همچنان متوقف باقی می‌ماند.
     if (pausedBatches.length) {
         await SearchJob.updateMany(
-            { batchId: { $in: pausedBatches }, status: 'running' },
-            { $set: { status: 'paused', completedAt: new Date(), errorMessage: 'سرور هنگام اجرای عملیات متوقف شده بود.' } }
+            {
+                batchId: { $in: pausedBatches },
+                status: 'running'
+            },
+            {
+                $set: {
+                    status: 'paused',
+                    completedAt: new Date(),
+                    errorMessage: 'سرور هنگام اجرای عملیات متوقف شده بود.'
+                }
+            }
         );
     }
+
+    // جست‌وجوهای در حال اجرای مستقل از دسته
+    // بعد از خاموشی از ابتدا آماده اجرا می‌شوند.
     await SearchJob.updateMany(
-        { batchId: null, status: 'running' },
-        { $set: { status: 'pending' } }
+        {
+            batchId: null,
+            status: 'running'
+        },
+        {
+            $set: {
+                status: 'pending',
+                completedAt: null,
+                errorMessage: RESTART_FROM_BEGINNING_MARKER
+            }
+        }
     );
+
+    // جست‌وجوهای در حال اجرای دسته‌های فعال
+    // به pending برمی‌گردند و علامت شروع از ابتدا می‌گیرند.
     await SearchJob.updateMany(
-        { batchId: { $nin: [...archivedBatches, ...pausedBatches] }, status: 'running' },
-        { $set: { status: 'pending' } }
+        {
+            batchId: {
+                $nin: [...archivedBatches, ...pausedBatches]
+            },
+            status: 'running'
+        },
+        {
+            $set: {
+                status: 'pending',
+                completedAt: null,
+                errorMessage: RESTART_FROM_BEGINNING_MARKER
+            }
+        }
     );
+
+    // دسته‌هایی که هنگام خاموشی در حال اجرا بودند،
+    // دوباره آماده اجرا می‌شوند.
     await SearchBatch.updateMany(
-        { status: 'running', pauseRequested: false, archivedAt: null },
-        { $set: { status: 'pending', currentJobId: null } }
+        {
+            status: 'running',
+            pauseRequested: false,
+            archivedAt: null
+        },
+        {
+            $set: {
+                status: 'pending',
+                currentJobId: null
+            }
+        }
     );
+
     await SearchBatch.updateMany(
-        { status: 'running', pauseRequested: true, archivedAt: null },
-        { $set: { status: 'paused', currentJobId: null } }
+        {
+            status: 'running',
+            pauseRequested: true,
+            archivedAt: null
+        },
+        {
+            $set: {
+                status: 'paused',
+                currentJobId: null
+            }
+        }
     );
-    publishLog('info', 'بازیابی صف انجام شد. برای شروع جست‌وجو باید دستور شروع صادر شود.');
+
+    publishLog(
+        'success',
+        'بازیابی صف انجام شد؛ جست‌وجوهای قطع‌شده برای شروع از ابتدا آماده شدند.'
+    );
+}
+
+export async function resumeLatestIncompleteBatch() {
+    const batches = await SearchBatch.find({
+        status: 'pending',
+        pauseRequested: false,
+        archivedAt: null
+    })
+        .sort({ createdAt: -1 })
+        .select('_id title')
+        .lean();
+
+    // از جدیدترین دسته شروع می‌کنیم.
+    for (const batch of batches) {
+        const pendingJob = await SearchJob.exists({
+            batchId: batch._id,
+            status: 'pending'
+        });
+
+        if (!pendingJob) continue;
+
+        publishLog(
+            'success',
+            `شروع خودکار آخرین دسته ناتمام: ${batch.title}`
+        );
+
+        // Worker فقط همین دسته را اجرا می‌کند.
+        wakeSearchQueue(batch._id);
+
+        return batch;
+    }
+
+    publishLog(
+        'info',
+        'هیچ دسته ناتمام قابل اجرایی برای شروع خودکار وجود ندارد.'
+    );
+
+    return null;
 }
 
 async function abortBatchExecution(batchId, reason) {
