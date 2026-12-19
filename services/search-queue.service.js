@@ -735,25 +735,77 @@ export async function discardSearchBatch(batchId) {
     return SearchBatch.findById(batchId).lean();
 }
 
-export async function resumeSearchBatch(batchId) {
-    if (!mongoose.isValidObjectId(batchId)) throw new Error('شناسه دسته جست‌وجو نامعتبر است.');
-    const batch = await SearchBatch.findById(batchId);
-    if (!batch || batch.status === 'archived' || batch.archivedAt) return null;
 
+export async function resumeSearchBatch(batchId) {
+    if (!mongoose.isValidObjectId(batchId)) {
+        throw new Error('شناسه دسته جست‌وجو نامعتبر است.');
+    }
+
+    let batch = await SearchBatch.findById(batchId);
+
+    if (!batch || batch.status === 'archived' || batch.archivedAt) {
+        return null;
+    }
+
+    // مرحله اول: موقتاً صف را متوقف می‌کنیم
+    // تا عملیات جدیدی از این دسته شروع نشود.
+    batch.pauseRequested = true;
+    batch.status = 'paused';
+    await batch.save();
+
+    // اگر عملیاتی در حال اجراست، آن را متوقف می‌کنیم
+    // و منتظر ذخیره وضعیت نهایی آن می‌مانیم.
+    await abortBatchExecution(batchId, 'pause');
+
+    // وضعیت دسته را دوباره بررسی می‌کنیم.
+    batch = await SearchBatch.findById(batchId);
+
+    if (!batch || batch.status === 'archived' || batch.archivedAt) {
+        return null;
+    }
+
+    // تمام عملیات‌های ناتمام برای اجرای کاملاً تازه آماده می‌شوند.
+    // عملیات‌های completed به هیچ عنوان تغییر نمی‌کنند.
+    await SearchJob.updateMany(
+        {
+            batchId,
+            status: {
+                $in: ['pending', 'paused', 'failed', 'running']
+            }
+        },
+        {
+            $set: {
+                status: 'pending',
+                errorMessage: RESTART_FROM_BEGINNING_MARKER,
+                completedAt: null
+            }
+        }
+    );
+
+    // آماده‌سازی مجدد دسته
     batch.pauseRequested = false;
     batch.status = 'pending';
     batch.errorMessage = '';
     batch.completedAt = undefined;
+    batch.currentJobId = null;
+
     await batch.save();
 
-    await SearchJob.updateMany(
-        { batchId, status: { $in: ['paused', 'failed'] } },
-        { $set: { status: 'pending', errorMessage: '', completedAt: null } }
-    );
+    // به‌روزرسانی آمار دسته
     await refreshBatchCounters(batchId);
-    wakeSearchQueue();
+
+    publishLog(
+        'success',
+        'ادامه صف: تمام عملیات‌های ناتمام از ابتدا و با جست‌وجوی تازه اجرا خواهند شد.',
+        { batchId: String(batchId) }
+    );
+
+    // فقط همین دسته اجرا شود.
+    wakeSearchQueue(batchId);
+
     return SearchBatch.findById(batchId).lean();
 }
+
 
 
 export async function pauseSearchQueueForSchedule() {
