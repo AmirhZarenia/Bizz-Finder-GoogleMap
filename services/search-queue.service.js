@@ -743,6 +743,23 @@ export async function resumeSearchBatch(batchId) {
 
     let batch = await SearchBatch.findById(batchId);
 
+
+    // اگر صف در حال اجراست، کلیک روی ادامه نباید عملیات جاری را قطع کند.
+    if (
+        batch &&
+        batch.status === 'running' &&
+        !batch.pauseRequested
+    ) {
+        publishLog(
+            'info',
+            'صف در حال اجراست و نیازی به شروع مجدد ندارد.',
+            { batchId: String(batchId) }
+        );
+
+        return batch.toObject();
+    }
+
+
     if (!batch || batch.status === 'archived' || batch.archivedAt) {
         return null;
     }

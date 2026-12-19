@@ -360,7 +360,16 @@ export async function searchBusinesses({
 
         if (businesses.size >= MAX_RESULTS) break;
         if (!state.foundFeed) {
-            console.log('[GoogleMaps] فهرست نتایج پیدا نشد؛ بررسی اسکرول متوقف شد.');
+            if (state.items.length > 0) {
+                console.warn(
+                    `[GoogleMaps] فهرست اسکرول پیدا نشد؛ ${state.items.length} لینک موجود استخراج شد.`
+                );
+            } else {
+                console.warn(
+                    '[GoogleMaps] فهرست نتایج و لینک کسب‌وکارها پیدا نشد.'
+                );
+            }
+
             break;
         }
 

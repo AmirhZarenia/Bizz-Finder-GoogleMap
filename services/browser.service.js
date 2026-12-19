@@ -223,7 +223,13 @@ function isNavigationTimeout(error) {
 }
 
 function isRecoverableNavigationFailure(error) {
-    return isBodyWaitFailure(error) || isNavigationTimeout(error);
+    const message = error?.message || String(error);
+
+    return (
+        isBodyWaitFailure(error) ||
+        isNavigationTimeout(error) ||
+        /مهلت انتظار برای بارگذاری فهرست نتایج Google Maps تمام شد/i.test(message)
+    );
 }
 
 function waitBeforeRetry(ms, signal) {
@@ -247,6 +253,61 @@ function waitBeforeRetry(ms, signal) {
 
         signal?.addEventListener('abort', onAbort, { once: true });
     });
+}
+
+async function waitForMapsResults(targetPage, signal) {
+    throwIfAborted(signal);
+
+    try {
+        const handle = await targetPage.waitForFunction(() => {
+            const feed = document.querySelector('[role="feed"]');
+
+            const placeLinks = document.querySelectorAll(
+                'a[href*="/maps/place/"]'
+            );
+
+            const bodyText = document.body?.innerText || '';
+
+            const noResults = /no results|couldn't find|no places found|نتیجه‌ای یافت نشد|موردی پیدا نشد|نتیجه‌ای برای/i
+                .test(bodyText);
+
+            const blocked =
+                /unusual traffic|captcha|verify you are human|our systems have detected|recaptcha/i
+                    .test(bodyText) ||
+                /google\.[^/]+\/sorry\/index/i.test(location.href);
+
+            if (blocked) return 'blocked';
+            if (feed) return 'feed';
+            if (placeLinks.length > 0) return 'place-links';
+            if (noResults) return 'no-results';
+
+            return false;
+        }, {
+            timeout: 30000,
+            polling: 500
+        });
+
+        const state = await handle.jsonValue();
+        await handle.dispose();
+
+        throwIfAborted(signal);
+
+        return state;
+
+    } catch (error) {
+        throwIfAborted(signal);
+
+        if (
+            /browser has disconnected|target closed|session closed|connection closed|target crashed/i
+                .test(error?.message || '')
+        ) {
+            throw error;
+        }
+
+        throw new Error(
+            'مهلت انتظار برای بارگذاری فهرست نتایج Google Maps تمام شد.'
+        );
+    }
 }
 
 export async function openMapsSearch({ city, category, signal }) {
@@ -303,15 +364,24 @@ export async function openMapsSearch({ city, category, signal }) {
                 timeout: 15000
             });
 
-            await waitBeforeRetry(3500, signal);
+            throwIfAborted(signal);
+
+            const readiness = await waitForMapsResults(
+                activePage,
+                signal
+            );
 
             throwIfAborted(signal);
 
-            if (await isGoogleBlocked(activePage)) {
+            if (readiness === 'blocked' || await isGoogleBlocked(activePage)) {
                 throw new Error(
                     'Google محدودیت یا کپچا نمایش داده است.'
                 );
             }
+
+            console.log(
+                `[GoogleMaps] وضعیت بارگذاری نتایج: ${readiness}`
+            );
 
             console.log(
                 `[GoogleMaps] جست‌وجوی جدید باز شد: ${query}`
