@@ -1,3 +1,4 @@
+
 import puppeteer from 'puppeteer';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -13,7 +14,15 @@ const CHROME_PATH =
 
 let browser;
 let page;
-let launchPromise;
+
+// جلوگیری از تداخل عملیات باز، بسته و راه‌اندازی مجدد مرورگر
+let browserLifecycle = Promise.resolve();
+
+function withBrowserLock(operation) {
+    const task = browserLifecycle.then(operation, operation);
+    browserLifecycle = task.catch(() => { });
+    return task;
+}
 
 function browserIsUsable(candidate = browser) {
     try {
@@ -23,107 +32,174 @@ function browserIsUsable(candidate = browser) {
     }
 }
 
-export async function openGoogleMaps() {
-    if (browserIsUsable() && page && !page.isClosed()) {
-        return { browser, page };
-    }
-
-    if (launchPromise) {
-        await launchPromise;
-        if (browserIsUsable() && page && !page.isClosed()) {
-            return { browser, page };
-        }
-    }
-
-    launchPromise = (async () => {
-        await fs.mkdir(SESSION_DIR, { recursive: true });
-
-        const options = {
-            headless: false,
-            userDataDir: SESSION_DIR,
-            defaultViewport: { width: 1365, height: 900 },
-            args: ['--no-sandbox']
-        };
-
-        const chromeExists = await fs.access(CHROME_PATH)
-            .then(() => true)
-            .catch(() => false);
-
-        if (chromeExists) options.executablePath = CHROME_PATH;
-
-        const newBrowser = await puppeteer.launch(options);
-
-        try {
-            const newPage = await newBrowser.newPage();
-            newPage.setDefaultNavigationTimeout(45000);
-            newPage.setDefaultTimeout(20000);
-
-            newBrowser.on('disconnected', () => {
-                if (browser === newBrowser) {
-                    browser = undefined;
-                    page = undefined;
-                }
-            });
-
-            browser = newBrowser;
-            page = newPage;
-
-            await page.goto('https://www.google.com/maps', {
-                waitUntil: 'domcontentloaded',
-                timeout: 45000
-            });
-
-            return { browser, page };
-        } catch (error) {
-            if (newBrowser.isConnected()) {
-                await newBrowser.close().catch(() => { });
-            }
-            if (browser === newBrowser) {
-                browser = undefined;
-                page = undefined;
-            }
-            throw error;
-        }
-    })();
-
-    try {
-        return await launchPromise;
-    } finally {
-        launchPromise = undefined;
-    }
-}
-
-/** Detects a Google CAPTCHA / traffic-limit page. It does not attempt to bypass it. */
-export async function isGoogleBlocked(targetPage = page) {
-    if (!targetPage) return false;
-
-    try {
-        if (targetPage.isClosed()) return false;
-        if (/google\.[^/]+\/sorry\/index/i.test(targetPage.url())) return true;
-
-        return await targetPage.evaluate(() => {
-            const body = document.body?.innerText || '';
-            const html = document.documentElement?.innerHTML || '';
-            return /unusual traffic|captcha|verify you are human|our systems have detected|recaptcha/i.test(body) ||
-                /g-recaptcha|recaptcha/i.test(html);
-        });
-    } catch {
-        return false;
-    }
-}
-
-export async function restartGoogleMaps() {
+async function closeGoogleMapsInternal() {
     const oldBrowser = browser;
+
     browser = undefined;
     page = undefined;
 
     if (browserIsUsable(oldBrowser)) {
         await oldBrowser.close().catch(error => {
-            console.warn('[GoogleMaps] بستن مرورگر قبلی ناموفق بود:', error.message);
+            console.warn(
+                '[GoogleMaps] بستن مرورگر ناموفق بود:',
+                error?.message || error
+            );
         });
     }
+}
 
-    return openGoogleMaps();
+async function openGoogleMapsInternal() {
+    // اگر مرورگر قبلاً باز است، همان را استفاده می‌کنیم.
+    if (browserIsUsable()) {
+        try {
+            const pages = await browser.pages();
+
+            if (!page || page.isClosed()) {
+                page = pages.find(p => !p.isClosed());
+            }
+
+            if (!page) {
+                page = await browser.newPage();
+            }
+
+            page.setDefaultNavigationTimeout(45000);
+            page.setDefaultTimeout(20000);
+
+            // فقط یک تب برای جست‌وجو باقی می‌ماند.
+            const allPages = await browser.pages();
+
+            for (const extraPage of allPages) {
+                if (extraPage !== page && !extraPage.isClosed()) {
+                    await extraPage.close().catch(() => { });
+                }
+            }
+
+            return { browser, page };
+
+        } catch (error) {
+            console.warn(
+                '[GoogleMaps] مرورگر قبلی قابل استفاده نیست:',
+                error?.message || error
+            );
+
+            await closeGoogleMapsInternal();
+        }
+    }
+
+    await fs.mkdir(SESSION_DIR, { recursive: true });
+
+    const options = {
+        headless: false,
+        userDataDir: SESSION_DIR,
+        defaultViewport: {
+            width: 1365,
+            height: 900
+        },
+        args: [
+            '--no-sandbox',
+            '--disable-dev-shm-usage'
+        ]
+    };
+
+    const chromeExists = await fs.access(CHROME_PATH)
+        .then(() => true)
+        .catch(() => false);
+
+    if (chromeExists) {
+        options.executablePath = CHROME_PATH;
+    }
+
+    console.log('[GoogleMaps] در حال راه‌اندازی مرورگر...');
+
+    const newBrowser = await puppeteer.launch(options);
+
+    try {
+        // از صفحه اولیه Chrome استفاده می‌کنیم.
+        const pages = await newBrowser.pages();
+
+        const newPage = pages.find(p => !p.isClosed())
+            || await newBrowser.newPage();
+
+        newPage.setDefaultNavigationTimeout(45000);
+        newPage.setDefaultTimeout(20000);
+
+        browser = newBrowser;
+        page = newPage;
+
+        newBrowser.on('disconnected', () => {
+            if (browser === newBrowser) {
+                browser = undefined;
+                page = undefined;
+
+                console.warn(
+                    '[GoogleMaps] اتصال مرورگر قطع شد.'
+                );
+            }
+        });
+
+        // بستن تب‌های اضافه احتمالی
+        const allPages = await newBrowser.pages();
+
+        for (const extraPage of allPages) {
+            if (extraPage !== newPage && !extraPage.isClosed()) {
+                await extraPage.close().catch(() => { });
+            }
+        }
+
+        console.log('[GoogleMaps] مرورگر آماده است.');
+
+        return {
+            browser: newBrowser,
+            page: newPage
+        };
+
+    } catch (error) {
+        await newBrowser.close().catch(() => { });
+
+        if (browser === newBrowser) {
+            browser = undefined;
+            page = undefined;
+        }
+
+        throw error;
+    }
+}
+
+export function openGoogleMaps() {
+    return withBrowserLock(openGoogleMapsInternal);
+}
+
+export function restartGoogleMaps() {
+    return withBrowserLock(async () => {
+        console.warn('[GoogleMaps] راه‌اندازی مجدد مرورگر...');
+
+        await closeGoogleMapsInternal();
+
+        return openGoogleMapsInternal();
+    });
+}
+
+export async function isGoogleBlocked(targetPage = page) {
+    if (!targetPage) return false;
+
+    try {
+        if (targetPage.isClosed()) return false;
+
+        if (/google\.[^/]+\/sorry\/index/i.test(targetPage.url())) {
+            return true;
+        }
+
+        return await targetPage.evaluate(() => {
+            const body = document.body?.innerText || '';
+            const html = document.documentElement?.innerHTML || '';
+
+            return /unusual traffic|captcha|verify you are human|our systems have detected|recaptcha/i.test(body) ||
+                /g-recaptcha|recaptcha/i.test(html);
+        });
+
+    } catch {
+        return false;
+    }
 }
 
 function throwIfAborted(signal) {
@@ -153,27 +229,41 @@ function isRecoverableNavigationFailure(error) {
 function waitBeforeRetry(ms, signal) {
     return new Promise((resolve, reject) => {
         throwIfAborted(signal);
+
         const timer = setTimeout(() => {
             signal?.removeEventListener('abort', onAbort);
             resolve();
         }, ms);
+
         const onAbort = () => {
             clearTimeout(timer);
             signal?.removeEventListener('abort', onAbort);
+
             const error = new Error('عملیات جست‌وجو متوقف شد.');
             error.name = 'AbortError';
+
             reject(error);
         };
+
         signal?.addEventListener('abort', onAbort, { once: true });
     });
 }
 
-
 export async function openMapsSearch({ city, category, signal }) {
     throwIfAborted(signal);
 
-    const query = [city, category].filter(Boolean).join(' ').trim();
-    const url = 'https://www.google.com/maps/search/' + encodeURIComponent(query);
+    const query = [city, category]
+        .filter(Boolean)
+        .join(' ')
+        .trim();
+
+    if (!query) {
+        throw new Error('عبارت جست‌وجو خالی است.');
+    }
+
+    const url =
+        'https://www.google.com/maps/search/' +
+        encodeURIComponent(query);
 
     const maxRecoveries = 2;
     let lastError;
@@ -189,6 +279,19 @@ export async function openMapsSearch({ city, category, signal }) {
 
             throwIfAborted(signal);
 
+            if (activePage.isClosed()) {
+                throw new Error('صفحه Google Maps بسته شده است.');
+            }
+
+            // اطمینان از اینکه جست‌وجوی قبلی در صفحه باقی نمانده است.
+            await activePage.goto('about:blank', {
+                waitUntil: 'domcontentloaded',
+                timeout: 15000
+            });
+
+            throwIfAborted(signal);
+
+            // باز کردن جست‌وجوی جدید در همان تب
             await activePage.goto(url, {
                 waitUntil: 'domcontentloaded',
                 timeout: 45000
@@ -204,7 +307,19 @@ export async function openMapsSearch({ city, category, signal }) {
 
             throwIfAborted(signal);
 
-            console.log(`[GoogleMaps] صفحه جست‌وجو آماده شد: ${query}`);
+            if (await isGoogleBlocked(activePage)) {
+                throw new Error(
+                    'Google محدودیت یا کپچا نمایش داده است.'
+                );
+            }
+
+            console.log(
+                `[GoogleMaps] جست‌وجوی جدید باز شد: ${query}`
+            );
+
+            console.log(
+                `[GoogleMaps] آدرس صفحه: ${activePage.url()}`
+            );
 
             return {
                 browser: activeBrowser,
@@ -214,14 +329,15 @@ export async function openMapsSearch({ city, category, signal }) {
             };
 
         } catch (error) {
-
-            if (signal?.aborted || error?.name === 'AbortError') {
+            if (
+                signal?.aborted ||
+                error?.name === 'AbortError'
+            ) {
                 throw error;
             }
 
             lastError = error;
 
-            // فقط خطاهای مربوط به بارگذاری صفحه قابل بازیابی هستند.
             if (
                 !isRecoverableNavigationFailure(error) ||
                 attempt >= maxRecoveries
@@ -229,30 +345,24 @@ export async function openMapsSearch({ city, category, signal }) {
                 throw error;
             }
 
-            const failureType = isNavigationTimeout(error)
-                ? 'Navigation timeout'
-                : 'Body selector timeout';
-
             console.warn(
-                `[GoogleMaps] ${failureType}؛ راه‌اندازی مجدد مرورگر و تلاش مجدد (${attempt + 1}/${maxRecoveries})`
+                `[GoogleMaps] خطای بارگذاری؛ تلاش مجدد ${attempt + 1}/${maxRecoveries}`
             );
 
             console.warn(
-                `[GoogleMaps] علت خطا: ${error?.message || error}`
+                `[GoogleMaps] علت: ${error?.message || error}`
             );
 
-            // بستن مرورگر قبلی و راه‌اندازی مجدد
             try {
                 await restartGoogleMaps();
 
                 console.log(
-                    '[GoogleMaps] مرورگر با موفقیت مجدداً راه‌اندازی شد.'
+                    '[GoogleMaps] مرورگر مجدداً راه‌اندازی شد.'
                 );
 
             } catch (recoveryError) {
-
-                console.warn(
-                    '[GoogleMaps] راه‌اندازی مجدد مرورگر ناموفق بود:',
+                console.error(
+                    '[GoogleMaps] بازیابی مرورگر ناموفق:',
                     recoveryError?.message || recoveryError
                 );
             }
@@ -266,13 +376,6 @@ export async function openMapsSearch({ city, category, signal }) {
     );
 }
 
-
-export async function closeReviewBrowser() {
-    const oldBrowser = browser;
-    browser = undefined;
-    page = undefined;
-
-    if (browserIsUsable(oldBrowser)) {
-        await oldBrowser.close();
-    }
+export function closeReviewBrowser() {
+    return withBrowserLock(closeGoogleMapsInternal);
 }
