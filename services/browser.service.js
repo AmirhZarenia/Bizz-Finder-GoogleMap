@@ -49,7 +49,6 @@ async function closeGoogleMapsInternal() {
 }
 
 async function openGoogleMapsInternal() {
-    // اگر مرورگر قبلاً باز است، همان را استفاده می‌کنیم.
     if (browserIsUsable()) {
         try {
             const pages = await browser.pages();
@@ -65,7 +64,6 @@ async function openGoogleMapsInternal() {
             page.setDefaultNavigationTimeout(45000);
             page.setDefaultTimeout(20000);
 
-            // فقط یک تب برای جست‌وجو باقی می‌ماند.
             const allPages = await browser.pages();
 
             for (const extraPage of allPages) {
@@ -114,7 +112,6 @@ async function openGoogleMapsInternal() {
     const newBrowser = await puppeteer.launch(options);
 
     try {
-        // از صفحه اولیه Chrome استفاده می‌کنیم.
         const pages = await newBrowser.pages();
 
         const newPage = pages.find(p => !p.isClosed())
@@ -137,7 +134,6 @@ async function openGoogleMapsInternal() {
             }
         });
 
-        // بستن تب‌های اضافه احتمالی
         const allPages = await newBrowser.pages();
 
         for (const extraPage of allPages) {
@@ -228,7 +224,7 @@ function isRecoverableNavigationFailure(error) {
     return (
         isBodyWaitFailure(error) ||
         isNavigationTimeout(error) ||
-        /مهلت انتظار برای بارگذاری فهرست نتایج Google Maps تمام شد/i.test(message)
+        /مهلت انتظار برای بارگذاری نتایج Google Maps تمام شد/i.test(message)
     );
 }
 
@@ -255,16 +251,23 @@ function waitBeforeRetry(ms, signal) {
     });
 }
 
+/**
+ * تشخیص نوع صفحه جست‌وجوی Google Maps:
+ *
+ * feed        = فهرست چندنتیجه‌ای
+ * single-place = صفحه مستقیم یک مکان
+ * place-links = لینک نتایج بدون feed
+ * no-results  = بدون نتیجه
+ * blocked     = کپچا یا محدودیت
+ */
 async function waitForMapsResults(targetPage, signal) {
     throwIfAborted(signal);
 
     try {
         const handle = await targetPage.waitForFunction(() => {
-            const feed = document.querySelector('[role="feed"]');
+            const currentUrl = location.href;
 
-            const placeLinks = document.querySelectorAll(
-                'a[href*="/maps/place/"]'
-            );
+            const feed = document.querySelector('[role="feed"]');
 
             const heading = document.querySelector('h1');
 
@@ -273,8 +276,6 @@ async function waitForMapsResults(targetPage, signal) {
                 heading?.textContent ||
                 ''
             ).replace(/\s+/g, ' ').trim();
-
-            const currentUrl = location.href;
 
             const isSinglePlace =
                 /\/maps\/place\//i.test(currentUrl) &&
@@ -293,9 +294,16 @@ async function waitForMapsResults(targetPage, signal) {
 
             if (blocked) return 'blocked';
 
+            // وجود feed یعنی صفحه فهرست نتایج است.
             if (feed) return 'feed';
 
+            // اگر گوگل مستقیماً یک مکان را باز کرده باشد.
             if (isSinglePlace) return 'single-place';
+
+            // حالت جایگزین: لینک نتایج وجود دارد ولی feed ساخته نشده.
+            const placeLinks = document.querySelectorAll(
+                'a[href*="/maps/place/"]'
+            );
 
             if (placeLinks.length > 0) return 'place-links';
 
@@ -365,7 +373,7 @@ export async function openMapsSearch({ city, category, signal }) {
                 throw new Error('صفحه Google Maps بسته شده است.');
             }
 
-            // اطمینان از اینکه جست‌وجوی قبلی در صفحه باقی نمانده است.
+            // پاک کردن صفحه جست‌وجوی قبلی
             await activePage.goto('about:blank', {
                 waitUntil: 'domcontentloaded',
                 timeout: 15000
@@ -373,7 +381,7 @@ export async function openMapsSearch({ city, category, signal }) {
 
             throwIfAborted(signal);
 
-            // باز کردن جست‌وجوی جدید در همان تب
+            // جست‌وجوی جدید
             await activePage.goto(url, {
                 waitUntil: 'domcontentloaded',
                 timeout: 45000
@@ -394,21 +402,24 @@ export async function openMapsSearch({ city, category, signal }) {
 
             throwIfAborted(signal);
 
-            if (readiness === 'blocked' || await isGoogleBlocked(activePage)) {
+            if (
+                readiness === 'blocked' ||
+                await isGoogleBlocked(activePage)
+            ) {
                 throw new Error(
                     'Google محدودیت یا کپچا نمایش داده است.'
                 );
             }
 
-            console.log(
-                `[GoogleMaps] وضعیت بارگذاری نتایج: ${readiness}`
-            );
-
-            if (readiness === 'single-place') {
-                console.log(
-                    '[GoogleMaps] صفحه تک‌نتیجه‌ای شناسایی شد؛ همان مکان به‌عنوان نتیجه جست‌وجو استخراج می‌شود.'
+            if (readiness === 'no-results') {
+                console.warn(
+                    `[GoogleMaps] نتیجه‌ای برای عبارت «${query}» پیدا نشد.`
                 );
             }
+
+            console.log(
+                `[GoogleMaps] نوع صفحه نتایج: ${readiness}`
+            );
 
             console.log(
                 `[GoogleMaps] جست‌وجوی جدید باز شد: ${query}`
@@ -422,7 +433,8 @@ export async function openMapsSearch({ city, category, signal }) {
                 browser: activeBrowser,
                 page: activePage,
                 query,
-                url
+                url,
+                readiness
             };
 
         } catch (error) {
