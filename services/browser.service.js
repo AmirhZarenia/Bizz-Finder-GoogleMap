@@ -266,22 +266,43 @@ async function waitForMapsResults(targetPage, signal) {
                 'a[href*="/maps/place/"]'
             );
 
+            const heading = document.querySelector('h1');
+
+            const headingText = (
+                heading?.innerText ||
+                heading?.textContent ||
+                ''
+            ).replace(/\s+/g, ' ').trim();
+
+            const currentUrl = location.href;
+
+            const isSinglePlace =
+                /\/maps\/place\//i.test(currentUrl) &&
+                headingText.length > 0;
+
             const bodyText = document.body?.innerText || '';
 
-            const noResults = /no results|couldn't find|no places found|نتیجه‌ای یافت نشد|موردی پیدا نشد|نتیجه‌ای برای/i
-                .test(bodyText);
+            const noResults =
+                /no results|couldn't find|no places found|نتیجه‌ای یافت نشد|موردی پیدا نشد/i
+                    .test(bodyText);
 
             const blocked =
                 /unusual traffic|captcha|verify you are human|our systems have detected|recaptcha/i
                     .test(bodyText) ||
-                /google\.[^/]+\/sorry\/index/i.test(location.href);
+                /google\.[^/]+\/sorry\/index/i.test(currentUrl);
 
             if (blocked) return 'blocked';
+
             if (feed) return 'feed';
+
+            if (isSinglePlace) return 'single-place';
+
             if (placeLinks.length > 0) return 'place-links';
+
             if (noResults) return 'no-results';
 
             return false;
+
         }, {
             timeout: 30000,
             polling: 500
@@ -305,7 +326,7 @@ async function waitForMapsResults(targetPage, signal) {
         }
 
         throw new Error(
-            'مهلت انتظار برای بارگذاری فهرست نتایج Google Maps تمام شد.'
+            'مهلت انتظار برای بارگذاری نتایج Google Maps تمام شد.'
         );
     }
 }
@@ -382,6 +403,12 @@ export async function openMapsSearch({ city, category, signal }) {
             console.log(
                 `[GoogleMaps] وضعیت بارگذاری نتایج: ${readiness}`
             );
+
+            if (readiness === 'single-place') {
+                console.log(
+                    '[GoogleMaps] صفحه تک‌نتیجه‌ای شناسایی شد؛ همان مکان به‌عنوان نتیجه جست‌وجو استخراج می‌شود.'
+                );
+            }
 
             console.log(
                 `[GoogleMaps] جست‌وجوی جدید باز شد: ${query}`
