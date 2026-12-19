@@ -112,17 +112,27 @@ export async function refreshBatchCounters(batchId) {
     const batch = await SearchBatch.findById(batchId);
     if (!batch || batch.status === 'archived' || batch.archivedAt) return batch;
 
-    const [completedJobs, failedJobs, pausedJobs, pendingJobs, runningJobs] = await Promise.all([
+    const [completedJobs, failedJobs, pausedJobs, pendingJobs, runningJobs, totals] = await Promise.all([
         SearchJob.countDocuments({ batchId, status: 'completed' }),
         SearchJob.countDocuments({ batchId, status: 'failed' }),
         SearchJob.countDocuments({ batchId, status: 'paused' }),
         SearchJob.countDocuments({ batchId, status: 'pending' }),
-        SearchJob.countDocuments({ batchId, status: 'running' })
+        SearchJob.countDocuments({ batchId, status: 'running' }),
+        SearchJob.aggregate([
+            { $match: { batchId: new mongoose.Types.ObjectId(String(batchId)) } },
+            { $group: {
+                _id: null,
+                totalFound: { $sum: { $ifNull: ['$totalFound', 0] } },
+                totalSaved: { $sum: { $ifNull: ['$totalSaved', 0] } }
+            } }
+        ])
     ]);
 
     batch.completedJobs = completedJobs;
     batch.failedJobs = failedJobs;
     batch.pausedJobs = pausedJobs;
+    batch.totalFound = totals[0]?.totalFound || 0;
+    batch.totalSaved = totals[0]?.totalSaved || 0;
 
     if (runningJobs > 0) batch.status = 'running';
     else if (batch.pauseRequested || pausedJobs > 0) batch.status = 'paused';
@@ -154,6 +164,7 @@ async function executeJob(job, signal) {
     const restartFromBeginning =
         job.errorMessage === RESTART_FROM_BEGINNING_MARKER;
     job.startedAt = new Date();
+    job.lastRunAt = job.startedAt;
     job.completedAt = undefined;
     job.errorMessage = '';
     job.totalFound = restartFromBeginning

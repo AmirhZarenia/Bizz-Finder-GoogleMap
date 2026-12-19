@@ -21,6 +21,7 @@ const searchJobSchema = new mongoose.Schema({
     },
     totalFound: { type: Number, default: 0 },
     totalSaved: { type: Number, default: 0 },
+    lastRunAt: Date,
     errorMessage: { type: String, default: '' },
     startedAt: Date,
     completedAt: Date

@@ -966,6 +966,115 @@
             border-bottom: 0
         }
 
+        .batch-detail-grid {
+            display: grid;
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            gap: 10px;
+            margin: 14px 0;
+        }
+
+        .batch-detail-stat {
+            background: #f8f9fd;
+            border: 1px solid var(--line);
+            border-radius: 11px;
+            padding: 12px;
+        }
+
+        .batch-detail-stat small {
+            display: block;
+            color: var(--muted);
+            font-size: 10px;
+        }
+
+        .batch-detail-stat strong {
+            display: block;
+            margin-top: 5px;
+            font-size: 19px;
+        }
+
+        .batch-detail-table {
+            width: 100%;
+            min-width: 720px;
+            border-collapse: collapse;
+        }
+
+        .batch-detail-table th,
+        .batch-detail-table td {
+            padding: 10px 12px;
+            border-bottom: 1px solid var(--line);
+            font-size: 11px;
+        }
+
+        .batch-detail-table th {
+            background: #f8f9fd;
+        }
+
+        .batch-detail-actions {
+            display: flex;
+            gap: 8px;
+            flex-wrap: wrap;
+            align-items: center;
+        }
+
+        .batch-jobs-toolbar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            margin: 14px 0 10px;
+            flex-wrap: wrap;
+        }
+
+        .batch-jobs-search {
+            flex: 1;
+            min-width: 220px;
+            max-width: 440px;
+            padding: 10px 12px;
+            border: 1px solid var(--line);
+            border-radius: 10px;
+            font: inherit;
+            font-size: 12px;
+            background: #fff;
+            color: var(--text);
+        }
+
+        .batch-jobs-pager {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            flex-wrap: wrap;
+            padding-top: 12px;
+        }
+
+        .batch-jobs-pager-info {
+            color: var(--muted);
+            font-size: 11px;
+        }
+
+        .batch-jobs-pager-buttons {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .batch-jobs-pager-buttons button:disabled {
+            opacity: .45;
+            cursor: not-allowed;
+        }
+
+        .batch-jobs-table-wrap {
+            overflow-x: auto;
+            border: 1px solid var(--line);
+            border-radius: 10px;
+        }
+
+        @media(max-width:700px) {
+            .batch-detail-grid {
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+            }
+        }
+
         .jobs-pager {
             display: flex;
             justify-content: space-between;
@@ -1281,6 +1390,56 @@
                                 class="batch-meta" id="batchHistorySummary"></span></div>
                         <div id="batchHistory" class="batch-meta">در حال دریافت...</div>
                     </div>
+                    <div class="batch-box" id="batchDetailsPanel" style="margin-top:16px;display:none">
+                        <div class="panel-head" style="padding:0 0 12px;border:0">
+                            <div>
+                                <h3 class="panel-title" id="batchDetailsTitle">جزئیات کمپین</h3>
+                                <p class="panel-desc" id="batchDetailsMeta">اطلاعات کامل جست‌وجوهای این فایل اکسل</p>
+                            </div>
+                            <div class="batch-detail-actions">
+                                <button class="btn btn-primary" type="button" id="exportBatchBtn">⬇ خروجی اکسل کل
+                                    کمپین</button>
+                                <button class="btn btn-light" type="button" id="closeBatchDetailsBtn">بستن
+                                    جزئیات</button>
+                            </div>
+                        </div>
+                        <div class="batch-detail-grid" id="batchDetailStats"></div>
+                        <div class="batch-jobs-toolbar">
+                            <input id="batchJobsSearch" class="batch-jobs-search" type="search"
+                                placeholder="جست‌وجو در موضوع، دسته‌بندی یا منطقه..." autocomplete="off"
+                                aria-label="جست‌وجو در جست‌وجوهای کمپین">
+                            <span class="batch-meta" id="batchJobsCount"></span>
+                        </div>
+                        <div class="batch-jobs-table-wrap">
+                            <table class="batch-detail-table">
+                                <thead>
+                                    <tr>
+                                        <th>ردیف</th>
+                                        <th>منطقه</th>
+                                        <th>دسته‌بندی</th>
+                                        <th>وضعیت</th>
+                                        <th>نتایج پیدا شده</th>
+                                        <th>ذخیره‌شده</th>
+                                        <th>زمان اجرا</th>
+                                        <th>خروجی</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="batchJobsTable">
+                                    <tr>
+                                        <td colspan="8" class="empty">در حال دریافت...</td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                        <div class="batch-jobs-pager" id="batchJobsPager">
+                            <span class="batch-jobs-pager-info" id="batchJobsPagerInfo"></span>
+                            <div class="batch-jobs-pager-buttons">
+                                <button class="page-btn" type="button" id="batchJobsPrev">قبلی</button>
+                                <span class="batch-jobs-pager-info" id="batchJobsPageInfo"></span>
+                                <button class="page-btn" type="button" id="batchJobsNext">بعدی</button>
+                            </div>
+                        </div>
+                    </div>
                 </div>
             </section>
 
@@ -1499,7 +1658,7 @@
                 batches: '/api/search-jobs/batches',
                 schedule: '/api/search-jobs/schedule'
             };
-            const state = { businesses: [], jobs: [], page: 1, pageSize: 10, search: '', category: '', dateFrom: '', dateTo: '', city: 'all', lastUpdate: null, busy: false, jobsPage: 1, jobsPages: 1, jobsTotal: 0, batches: [], activeBatchId: null };
+            const state = { businesses: [], jobs: [], page: 1, pageSize: 10, search: '', category: '', dateFrom: '', dateTo: '', city: 'all', lastUpdate: null, busy: false, jobsPage: 1, jobsPages: 1, jobsTotal: 0, batches: [], activeBatchId: null, detailJobs: [], detailPage: 1, detailPageSize: 20, detailSearch: '' };
             const logState = { source: null, paused: false, lines: [], maxLines: 500 };
             const $ = id => document.getElementById(id);
 
@@ -1696,6 +1855,7 @@
                 if (['running', 'processing', 'in_progress'].includes(s)) return ['در حال اجرا', 'tag-run'];
                 if (s === 'paused') return ['متوقف‌شده', 'tag-warn'];
                 if (['failed', 'error', 'cancelled'].includes(s)) return ['ناموفق', 'tag-error'];
+                if (['discarded'].includes(s)) return ['کنار گذاشته‌شده', 'tag-warn'];
                 return ['در صف اجرا', 'tag-warn'];
             }
             function renderJobs() {
@@ -1792,7 +1952,7 @@
                 renderJobs();
             }
             async function fetchBatches() {
-                const data = await getJson(`${API.batches}?page=1&limit=10`);
+                const data = await getJson(`${API.batches}?page=1&limit=100`);
                 state.batches = unwrapList(data, ['batches', 'items']);
                 renderBatches();
             }
@@ -1806,13 +1966,64 @@
                     const total = Number(batch.totalJobs || 0);
                     const done = Number(batch.completedJobs || 0);
                     const pct = total ? Math.round(done * 100 / total) : 0;
-                    const status = batch.status === 'completed' ? 'تکمیل‌شده' : batch.status === 'running' ? 'در حال اجرا' : batch.status === 'paused' ? 'متوقف‌شده' : batch.status === 'failed' ? 'ناموفق' : 'در صف';
-                    return `<div class="batch-history-item"><div class="activity-name">${esc(batch.title || 'فایل اکسل')} · ${esc(status)}</div><div class="batch-meta">${fmt(batch.regions?.length || 0)} منطقه × ${fmt(batch.categories?.length || 0)} دسته‌بندی = ${fmt(total)} عملیات · تکمیل ${fmt(done)} · ناموفق ${fmt(batch.failedJobs || 0)} · ${esc(dateText(batch.createdAt))}</div><div class="batch-progress"><span style="width:${pct}%"></span></div><div class="batch-actions"><button class="page-btn select-batch" type="button" data-batch-id="${esc(batch._id)}">نمایش وضعیت</button><button class="page-btn batch-pause" type="button" data-batch-id="${esc(batch._id)}" ${['pending', 'running'].includes(batch.status) ? '' : 'disabled'}>توقف</button><button class="page-btn batch-resume" type="button" data-batch-id="${esc(batch._id)}" ${['pending', 'paused', 'failed'].includes(batch.status) ? '' : 'disabled'}>${batch.status === 'pending' ? 'شروع' : 'ادامه'}</button><button class="page-btn batch-discard" type="button" data-batch-id="${esc(batch._id)}" >کنار گذاشتن</button></div></div>`;
+                    const status = batch.status === 'completed' ? 'تکمیل‌شده' : batch.status === 'running' ? 'در حال اجرا' : batch.status === 'paused' ? 'متوقف‌شده' : batch.status === 'failed' ? 'ناموفق' : batch.status === 'archived' ? 'کنار گذاشته‌شده' : 'در صف';
+                    return `<div class="batch-history-item"><div class="activity-name">${esc(batch.title || batch.originalFileName || 'فایل اکسل')} · ${esc(status)}</div><div class="batch-meta">${fmt(batch.regions?.length || 0)} منطقه × ${fmt(batch.categories?.length || 0)} دسته‌بندی = ${fmt(total)} عملیات · تکمیل ${fmt(done)} · ناموفق ${fmt(batch.failedJobs || 0)} · نتایج ${fmt(batch.totalFound || 0)} · ذخیره ${fmt(batch.totalSaved || 0)} · ${esc(dateText(batch.createdAt))}</div><div class="batch-progress"><span style="width:${pct}%"></span></div><div class="batch-actions"><button class="page-btn select-batch" type="button" data-batch-id="${esc(batch._id)}">جزئیات کمپین</button><button class="page-btn batch-export" type="button" data-batch-id="${esc(batch._id)}">خروجی اکسل</button><button class="page-btn batch-pause" type="button" data-batch-id="${esc(batch._id)}" ${['pending', 'running'].includes(batch.status) ? '' : 'disabled'}>توقف</button><button class="page-btn batch-resume" type="button" data-batch-id="${esc(batch._id)}" ${['pending', 'paused', 'failed'].includes(batch.status) ? '' : 'disabled'}>${batch.status === 'pending' ? 'شروع' : 'ادامه'}</button><button class="page-btn batch-discard" type="button" data-batch-id="${esc(batch._id)}" ${batch.status === 'archived' ? 'disabled' : ''}>کنار گذاشتن</button></div></div>`;
                 }).join('');
                 if (!state.activeBatchId && state.batches[0]) state.activeBatchId = state.batches[0]._id;
                 const active = state.batches.find(x => String(x._id) === String(state.activeBatchId)) || state.batches[0];
                 if (active) showActiveBatch(active);
             }
+            async function openBatchDetails(batchId) {
+                const data = await getJson(`${API.jobs}/batch/${encodeURIComponent(batchId)}`);
+                const batch = data.batch || {};
+                const stats = data.stats || batch;
+                state.activeBatchId = batch._id || batchId;
+                $('batchDetailsPanel').style.display = '';
+                $('batchDetailsTitle').textContent = batch.title || batch.originalFileName || 'جزئیات کمپین';
+                $('batchDetailsMeta').textContent = `فایل: ${batch.originalFileName || batch.title || 'نامشخص'} · ایجاد: ${dateText(batch.createdAt)} · وضعیت: ${batch.status || 'نامشخص'}`;
+                const cards = [
+                    ['کل جست‌وجوها', stats.totalJobs], ['تکمیل‌شده', stats.completedJobs],
+                    ['ناموفق', stats.failedJobs], ['در انتظار / متوقف', (stats.pendingJobs || 0) + (stats.pausedJobs || 0)],
+                    ['کنارگذاشته / لغوشده', (stats.discardedJobs || 0) + (stats.cancelledJobs || 0)],
+                    ['نتایج پیدا شده', stats.totalFound], ['ذخیره‌شده در عملیات', stats.totalSaved],
+                    ['کسب‌وکار یکتای کمپین', stats.uniqueBusinesses],
+                    ['دارای شماره تلفن', stats.businessesWithPhone],
+                    ['بدون شماره تلفن', stats.businessesWithoutPhone],
+                    ['در حال اجرا', stats.runningJobs]
+                ];
+                $('batchDetailStats').innerHTML = cards.map(([label, value]) => `<div class="batch-detail-stat"><small>${esc(label)}</small><strong>${fmt(value || 0)}</strong></div>`).join('');
+                state.detailJobs = data.jobs || [];
+                state.detailPage = 1;
+                state.detailSearch = '';
+                $('batchJobsSearch').value = '';
+                renderBatchDetailJobs();
+                showActiveBatch(batch);
+                $('batchDetailsPanel').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            }
+
+            function renderBatchDetailJobs() {
+                const query = String(state.detailSearch || '').trim().toLocaleLowerCase('fa');
+                const allJobs = state.detailJobs || [];
+                const filtered = query ? allJobs.filter(job => {
+                    const searchable = [job.city, job.category, job.status, statusLabel(job.status)[0], job.sequence]
+                        .filter(value => value !== undefined && value !== null).join(' ').toLocaleLowerCase('fa');
+                    return searchable.includes(query);
+                }) : allJobs;
+                const totalPages = Math.max(1, Math.ceil(filtered.length / state.detailPageSize));
+                state.detailPage = Math.min(Math.max(1, state.detailPage), totalPages);
+                const start = (state.detailPage - 1) * state.detailPageSize;
+                const visibleJobs = filtered.slice(start, start + state.detailPageSize);
+                $('batchJobsTable').innerHTML = visibleJobs.length ? visibleJobs.map((job, index) => {
+                    const st = statusLabel(job.status);
+                    return `<tr><td>${fmt(start + index + 1)}</td><td>${esc(job.city || '—')}</td><td>${esc(job.category || '—')}</td><td><span class="tag ${st[1]}">${st[0]}</span></td><td>${fmt(job.totalFound || 0)}</td><td>${fmt(job.totalSaved || 0)}</td><td>${esc(dateText(job.startedAt || job.createdAt))}</td><td><button class="page-btn detail-job-export" type="button" data-job-id="${esc(job._id)}">اکسل</button></td></tr>`;
+                }).join('') : `<tr><td colspan="8" class="empty">${allJobs.length ? 'موردی با این عبارت پیدا نشد.' : 'این کمپین هنوز جست‌وجویی ندارد.'}</td></tr>`;
+                $('batchJobsCount').textContent = `نمایش ${fmt(filtered.length)} مورد از ${fmt(allJobs.length)} جست‌وجو`;
+                $('batchJobsPagerInfo').textContent = filtered.length ? `نمایش ${fmt(start + 1)} تا ${fmt(Math.min(start + state.detailPageSize, filtered.length))} از ${fmt(filtered.length)}` : 'موردی برای نمایش وجود ندارد';
+                $('batchJobsPageInfo').textContent = `صفحه ${fmt(state.detailPage)} از ${fmt(totalPages)}`;
+                $('batchJobsPrev').disabled = state.detailPage <= 1;
+                $('batchJobsNext').disabled = state.detailPage >= totalPages;
+            }
+
             function showActiveBatch(batch) {
                 state.activeBatchId = batch._id;
                 const total = Number(batch.totalJobs || 0);
@@ -1834,6 +2045,7 @@
                 if (!state.activeBatchId) return fetchBatches();
                 const data = await getJson(`${API.jobs}/batch/${encodeURIComponent(state.activeBatchId)}`);
                 if (data?.batch) showActiveBatch(data.batch);
+                if ($('batchDetailsPanel').style.display !== 'none') await openBatchDetails(state.activeBatchId);
                 await fetchBatches();
             }
 
@@ -1893,6 +2105,31 @@
                         `در حال حاضر عملیات جدید شروع نمی‌شود. بازه تعریف‌شده ${settings.startTime} تا ${settings.endTime} است.`;
                 }
             }
+
+            $('exportBatchBtn').addEventListener('click', () => {
+                if (!state.activeBatchId) return showToast('ابتدا یک کمپین را انتخاب کن.', true);
+                location.href = `${API.export}?batchId=${encodeURIComponent(state.activeBatchId)}`;
+            });
+            $('closeBatchDetailsBtn').addEventListener('click', () => {
+                $('batchDetailsPanel').style.display = 'none';
+            });
+            $('batchJobsTable').addEventListener('click', event => {
+                const button = event.target.closest('.detail-job-export');
+                if (!button?.dataset.jobId) return;
+                location.href = `${API.export}?jobId=${encodeURIComponent(button.dataset.jobId)}`;
+            });
+            $('batchJobsSearch').addEventListener('input', event => {
+                state.detailSearch = event.target.value || '';
+                state.detailPage = 1;
+                renderBatchDetailJobs();
+            });
+            $('batchJobsPrev').addEventListener('click', () => {
+                if (state.detailPage > 1) { state.detailPage--; renderBatchDetailJobs(); }
+            });
+            $('batchJobsNext').addEventListener('click', () => {
+                state.detailPage++;
+                renderBatchDetailJobs();
+            });
 
             $('scheduleForm').addEventListener('submit', async event => {
                 event.preventDefault();
@@ -2125,20 +2362,28 @@
                 const pause = e.target.closest('.batch-pause');
                 const resume = e.target.closest('.batch-resume');
                 const discard = e.target.closest('.batch-discard');
-                const id = (select || pause || resume || discard)?.dataset.batchId;
+                const exportBatch = e.target.closest('.batch-export');
+                const id = (select || pause || resume || discard || exportBatch)?.dataset.batchId;
                 if (!id) return;
                 try {
-                    if (discard) {
+                    if (exportBatch) {
+                        location.href = `${API.export}?batchId=${encodeURIComponent(id)}`;
+                        return;
+                    }
+                    if (select) {
+                        await openBatchDetails(id);
+                    } else if (discard) {
                         const approved = confirm('فقط صف و جست‌وجوهای این فایل کنار گذاشته می‌شوند؛ اطلاعات کسب‌وکارهای ذخیره‌شده حذف نمی‌شوند. ادامه می‌دهی؟');
                         if (!approved) return;
                         await getJson(`${API.jobs}/batch/${id}/discard`, { method: 'POST' });
                         if (String(state.activeBatchId) === String(id)) state.activeBatchId = null;
                     } else if (pause) await getJson(`${API.jobs}/batch/${id}/pause`, { method: 'POST' });
                     else if (resume) await getJson(`${API.jobs}/batch/${id}/resume`, { method: 'POST' });
-                    if (!discard) {
+                    if (pause || resume) {
                         state.activeBatchId = id;
                         const data = await getJson(`${API.jobs}/batch/${id}`);
                         if (data.batch) showActiveBatch(data.batch);
+                        if ($('batchDetailsPanel').style.display !== 'none') await openBatchDetails(id);
                     }
                     await fetchBatches();
                     await fetchJobs();

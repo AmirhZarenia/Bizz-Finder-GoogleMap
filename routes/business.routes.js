@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import mongoose from 'mongoose';
 import Business from '../models/Business.js';
+import SearchJob from '../models/SearchJob.js';
 import { exportBusinesses } from '../exporters/excel.exporter.js';
 
 const router = Router();
@@ -100,16 +101,37 @@ router.get('/export.xlsx', async (req, res, next) => {
         if (req.query.jobId && !mongoose.isValidObjectId(req.query.jobId)) {
             return res.status(400).json({ success: false, message: 'شناسه عملیات جست‌وجو نامعتبر است.' });
         }
-        const filter = buildFilter(req.query);
+        if (req.query.batchId && !mongoose.isValidObjectId(req.query.batchId)) {
+            return res.status(400).json({ success: false, message: 'شناسه کمپین نامعتبر است.' });
+        }
+        if (req.query.batchId && req.query.jobId) {
+            return res.status(400).json({ success: false, message: 'برای خروجی، کمپین یا یک عملیات مشخص را انتخاب کن؛ نه هر دو.' });
+        }
+
+        const filter = buildFilter(req.query.batchId ? { ...req.query, scope: 'global', city: 'all' } : req.query);
+        let batchJobIds = [];
+        if (req.query.batchId) {
+            const jobs = await SearchJob.find({ batchId: req.query.batchId }).select('_id').lean();
+            const jobIds = jobs.map(job => job._id);
+            batchJobIds = jobIds.map(id => String(id));
+            filter.searchJobIds = { $in: jobIds };
+        }
         const dateError = applyCreatedAtFilter(filter, req.query);
         if (dateError) return res.status(400).json({ success: false, message: dateError });
         const businesses = await Business.find(filter).sort({ name: 1 }).lean();
-        const exportRows = req.query.jobId
-            ? businesses.map(business => {
-                const relation = (business.searchJobRefs || []).find(ref => String(ref.jobId) === String(req.query.jobId));
-                return relation ? { ...business, city: relation.city || business.city, category: relation.category || business.category } : business;
-            })
-            : businesses;
+        const selectedJobId = req.query.jobId ? String(req.query.jobId) : null;
+        const selectedBatchId = req.query.batchId ? String(req.query.batchId) : null;
+        const exportRows = businesses.map(business => {
+            const refs = business.searchJobRefs || [];
+            const relation = selectedJobId
+                ? refs.find(ref => String(ref.jobId) === selectedJobId)
+                : selectedBatchId
+                    ? refs.find(ref => batchJobIds.includes(String(ref.jobId)))
+                    : null;
+            return relation
+                ? { ...business, city: relation.city || business.city, category: relation.category || business.category }
+                : business;
+        });
         await exportBusinesses(exportRows, res);
     } catch (error) { next(error); }
 });

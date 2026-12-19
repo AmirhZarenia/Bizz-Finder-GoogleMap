@@ -4,6 +4,7 @@ import ExcelJS from 'exceljs';
 import mongoose from 'mongoose';
 import SearchJob from '../models/SearchJob.js';
 import SearchBatch from '../models/SearchBatch.js';
+import Business from '../models/Business.js';
 import { publishLog } from '../utils/live-logs.js';
 import {
     wakeSearchQueue,
@@ -97,15 +98,35 @@ router.get('/', async (req, res, next) => {
     } catch (error) { next(error); }
 });
 
+// تاریخچه تمام فایل‌های ورودی، شامل صف‌های کنارگذاشته‌شده نیز قابل مشاهده و گزارش‌گیری است.
 router.get('/batches', async (req, res, next) => {
     try {
         const page = Math.max(1, Number.parseInt(req.query.page, 10) || 1);
-        const limit = Math.min(50, Math.max(1, Number.parseInt(req.query.limit, 10) || 20));
+        const limit = Math.min(100, Math.max(1, Number.parseInt(req.query.limit, 10) || 20));
+        const filter = {};
+        if (req.query.status && req.query.status !== 'all') filter.status = String(req.query.status);
         const [batches, total] = await Promise.all([
-            SearchBatch.find({ status: { $ne: 'archived' }, archivedAt: null }).sort({ createdAt: -1 }).skip((page - 1) * limit).limit(limit).lean(),
-            SearchBatch.countDocuments({ status: { $ne: 'archived' }, archivedAt: null })
+            SearchBatch.find(filter).sort({ createdAt: -1 }).skip((page - 1) * limit).limit(limit).lean(),
+            SearchBatch.countDocuments(filter)
         ]);
-        res.json({ success: true, batches, pagination: { page, limit, total, pages: Math.ceil(total / limit) } });
+        const ids = batches.map(batch => batch._id);
+        const stats = ids.length ? await SearchJob.aggregate([
+            { $match: { batchId: { $in: ids } } },
+            { $group: {
+                _id: '$batchId',
+                totalFound: { $sum: { $ifNull: ['$totalFound', 0] } },
+                totalSaved: { $sum: { $ifNull: ['$totalSaved', 0] } },
+                totalJobs: { $sum: 1 }
+            } }
+        ]) : [];
+        const statsById = new Map(stats.map(item => [String(item._id), item]));
+        const enriched = batches.map(batch => ({
+            ...batch,
+            totalFound: statsById.get(String(batch._id))?.totalFound || 0,
+            totalSaved: statsById.get(String(batch._id))?.totalSaved || 0,
+            actualJobs: statsById.get(String(batch._id))?.totalJobs || 0
+        }));
+        res.json({ success: true, batches: enriched, pagination: { page, limit, total, pages: Math.ceil(total / limit) } });
     } catch (error) { next(error); }
 });
 
@@ -169,6 +190,8 @@ router.post('/batch/upload', upload.single('file'), async (req, res, next) => {
 
         const batch = await SearchBatch.create({
             title: clean(req.file.originalname) || 'فهرست جست‌وجوی اکسل',
+            originalFileName: clean(req.file.originalname),
+            fileSize: Number(req.file.size) || 0,
             source: 'google-maps',
             status: 'pending',
             categories: categoryList,
@@ -212,9 +235,50 @@ router.get('/batch/:id', async (req, res, next) => {
     try {
         if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ success: false, message: 'شناسه نامعتبر است.' });
         const batch = await SearchBatch.findById(req.params.id).lean();
-        if (!batch || batch.status === 'archived' || batch.archivedAt) return res.status(404).json({ success: false, message: 'این صف در دسترس نیست یا کنار گذاشته شده است.' });
+        if (!batch) return res.status(404).json({ success: false, message: 'کمپین پیدا نشد.' });
         const jobs = await SearchJob.find({ batchId: batch._id }).sort({ sequence: 1 }).lean();
-        res.json({ success: true, batch, jobs });
+        const totalFound = jobs.reduce((sum, job) => sum + (Number(job.totalFound) || 0), 0);
+        const totalSaved = jobs.reduce((sum, job) => sum + (Number(job.totalSaved) || 0), 0);
+        const jobIds = jobs.map(job => job._id);
+        const businessStats = jobIds.length
+            ? await Business.aggregate([
+                { $match: { searchJobIds: { $in: jobIds } } },
+                { $group: {
+                    _id: null,
+                    uniqueBusinesses: { $sum: 1 },
+                    businessesWithPhone: {
+                        $sum: {
+                            $cond: [
+                                { $gt: [
+                                    { $strLenCP: { $trim: { input: { $ifNull: ['$phone', ''] } } } },
+                                    0
+                                ] },
+                                1,
+                                0
+                            ]
+                        }
+                    }
+                } }
+            ])
+            : [];
+        const uniqueBusinesses = businessStats[0]?.uniqueBusinesses || 0;
+        const businessesWithPhone = businessStats[0]?.businessesWithPhone || 0;
+        const stats = {
+            totalJobs: jobs.length,
+            completedJobs: jobs.filter(job => job.status === 'completed').length,
+            failedJobs: jobs.filter(job => job.status === 'failed').length,
+            pausedJobs: jobs.filter(job => job.status === 'paused').length,
+            pendingJobs: jobs.filter(job => job.status === 'pending').length,
+            runningJobs: jobs.filter(job => job.status === 'running').length,
+            discardedJobs: jobs.filter(job => job.status === 'discarded').length,
+            cancelledJobs: jobs.filter(job => job.status === 'cancelled').length,
+            totalFound,
+            totalSaved,
+            uniqueBusinesses,
+            businessesWithPhone,
+            businessesWithoutPhone: Math.max(0, uniqueBusinesses - businessesWithPhone)
+        };
+        res.json({ success: true, batch: { ...batch, ...stats }, stats, jobs });
     } catch (error) { next(error); }
 });
 
