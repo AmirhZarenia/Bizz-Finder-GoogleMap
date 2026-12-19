@@ -310,7 +310,56 @@ export async function searchBusinesses({
                 }
 
                 const feed = document.querySelector('[role="feed"]');
-                if (!feed) return { items, foundFeed: false, moved: false, atBottom: true, scrollHeight: 0 };
+
+                if (!feed) {
+                    // حالت تک‌نتیجه‌ای Google Maps:
+                    // ممکن است به‌جای فهرست نتایج، مستقیماً صفحه جزئیات مکان باز شود.
+                    const placeHeading = document.querySelector('h1');
+
+                    const placeName = (
+                        placeHeading?.innerText ||
+                        placeHeading?.textContent ||
+                        ''
+                    ).replace(/\s+/g, ' ').trim();
+
+                    const placeUrl = location.href;
+
+                    const isPlaceDetailsPage =
+                        /\/maps\/place\//i.test(placeUrl) &&
+                        placeName.length > 0;
+
+                    if (isPlaceDetailsPage) {
+                        const exists = items.some(
+                            item => item.sourceUrl === placeUrl
+                        );
+
+                        if (!exists) {
+                            items.push({
+                                name: placeName.slice(0, 250),
+                                sourceUrl: placeUrl,
+                                source: 'google-maps'
+                            });
+                        }
+
+                        return {
+                            items,
+                            foundFeed: false,
+                            singleResult: true,
+                            moved: false,
+                            atBottom: true,
+                            scrollHeight: 0
+                        };
+                    }
+
+                    return {
+                        items,
+                        foundFeed: false,
+                        singleResult: false,
+                        moved: false,
+                        atBottom: true,
+                        scrollHeight: 0
+                    };
+                }
 
                 const oldTop = feed.scrollTop;
                 feed.scrollTop += Math.max(450, Math.floor(feed.clientHeight * 0.75));
@@ -360,18 +409,19 @@ export async function searchBusinesses({
 
         if (businesses.size >= MAX_RESULTS) break;
         if (!state.foundFeed) {
-            if (state.items.length > 0) {
-                console.warn(
-                    `[GoogleMaps] فهرست اسکرول پیدا نشد؛ ${state.items.length} لینک موجود استخراج شد.`
+            if (state.singleResult && state.items.length > 0) {
+                console.log(
+                    `[GoogleMaps] یک نتیجه مستقیم شناسایی شد: ${state.items[0].name}`
                 );
             } else {
-                console.warn(
-                    '[GoogleMaps] فهرست نتایج و لینک کسب‌وکارها پیدا نشد.'
+                console.log(
+                    '[GoogleMaps] فهرست نتایج وجود ندارد؛ لینک‌های موجود بررسی شدند.'
                 );
             }
 
             break;
         }
+
 
         const noHeightChange = state.scrollHeight === previousScrollHeight;
         if (added === 0 && !state.moved && noHeightChange && state.atBottom) stagnantRounds++;
